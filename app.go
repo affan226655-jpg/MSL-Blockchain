@@ -224,6 +224,10 @@ func main() {
 		foundCLI(dir)
 	case "model81":
 		trainingReport81()
+	case "endorse12", "approvals12":
+		attestCLI12(os.Args)
+	case "mirror12":
+		mirrorCLI12(dir)
 	case "network-info":
 		fmt.Println(string(enc(networkIdentity(Snapshot5{Network: load5(dir).net()}))))
 	case "inspect11", "certify11", "verify11":

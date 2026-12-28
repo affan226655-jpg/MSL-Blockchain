@@ -1,0 +1,9 @@
+[Unit]
+Description=Archive MSL checkpoints hourly
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=120
+Unit=msl@backup.service
+[Install]
+WantedBy=timers.target

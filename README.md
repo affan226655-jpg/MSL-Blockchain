@@ -1,5 +1,7 @@
 # Mythical System Labs • 11.1 • Same-chain upgrade
 
+[Operator tools and verification results](OPERATIONS12.md) cover signed replicas, endpoint routing, hybrid approvals, recovery and the local EVM preview. The v11 consensus format remains unchanged.
+
 The primary implementation is this repository's main branch. The 11.1 node adds continuity tooling and keeps the v11 consensus, wallet and database formats. Existing network operators should use the stopped-home flow below. Older test labs are separate experiments. Do not combine balances across networks or run a new genesis to upgrade a node.
 
 ## Network identity

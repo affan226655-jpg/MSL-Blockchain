@@ -241,25 +241,32 @@ func (a *App5) collect11(raw []byte) ([]byte, error) {
 		return nil, denied
 	}
 	client := http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return denied }}
-	ch := make(chan Ballot5, len(a.peers11))
-	for _, origin := range a.peers11 {
+	peers, e := a.targets12(s, m)
+	if e != nil {
+		return nil, e
+	}
+	msg := s.message11(m)
+	ch := make(chan Ballot5, len(peers))
+	for _, peer := range peers {
 		go func() {
 			var vote Ballot5
 			defer func() { ch <- vote }()
-			resp, e := client.Post(origin+"/v11/prepare", "application/json", bytes.NewReader(raw))
+			resp, e := client.Post(peer.Origin+"/v11/prepare", "application/json", bytes.NewReader(raw))
 			if e != nil {
 				return
 			}
 			defer resp.Body.Close()
 			if resp.StatusCode == 200 {
 				_ = json.NewDecoder(io.LimitReader(resp.Body, 1024)).Decode(&vote)
+				if !a.checkPeer12(peer, msg, vote) {
+					vote = Ballot5{}
+				}
 			}
 		}()
 	}
-	msg := s.message11(m)
 	seen := map[string]bool{}
 	c := &Cert11{Revision: s.Plan.Revision}
-	for range a.peers11 {
+	for range peers {
 		v := <-ch
 		if len(v.Key) == 32 && !seen[string(v.Key)] && ed25519.Verify(v.Key, msg, v.Signature) {
 			seen[string(v.Key)] = true

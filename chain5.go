@@ -60,9 +60,10 @@ type Snapshot5 struct {
 	Limits    map[string]light6.Limit
 }
 type App5 struct {
-	duty    ed25519.PrivateKey
-	peers11 []string
-	rocks   *store9
+	duty       ed25519.PrivateKey
+	peers11    []string
+	quarantine quarantine12
+	rocks      *store9
 	ab.BaseApplication
 	mu                       sync.RWMutex
 	state, pending, previous Snapshot5
@@ -336,6 +337,10 @@ func (a *App5) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method == "GET" && r.URL.Path == "/v11/network" {
 		w.Write(enc(networkIdentity(a.view11())))
+		return
+	}
+	if r.Method == "POST" && r.URL.Path == "/v12/delta" {
+		a.delta12(w, r)
 		return
 	}
 	if a.http11(w, r) {
