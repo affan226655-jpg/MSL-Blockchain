@@ -20,6 +20,7 @@ case "$1" in
  for f in "$ARCHIVE_DIR"/msl6-"$net"-*.archive; do
   [[ -f $f && ! -L $f && ${f##*/} =~ ^msl6-$net-[0-9]+\.archive$ ]] || exit 1
   files+=("$f")
+  if [[ -f "$f.proof" && ! -L "$f.proof" ]]; then files+=("$f.proof"); fi
  done
  (( ${#files[@]} > 0 )) || exit 1
  exec restic backup --tag "$net" -- "${files[@]}"

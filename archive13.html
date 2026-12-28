@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>MSL · Ledger archive</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f1;color:#142d34;font:16px system-ui}header{background:#102e34;color:white;padding:26px 6vw 42px}main{margin:24px 6vw}small{color:#89ebc9;font-weight:700;letter-spacing:2px}h1{font-size:clamp(34px,5vw,64px);letter-spacing:-.05em;margin:32px 0 12px}p{line-height:1.55;max-width:72ch}#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-top:30px}b{font-size:28px;display:block;color:#a4fad4}input,button{border:1px solid #cbd6cf;border-radius:10px;font:inherit;background:white;padding:12px}input{width:100%;margin:18px 0}button{cursor:pointer;margin:5px 6px 0 0}button.active{background:#155b50;color:white}article{background:white;padding:18px;margin-bottom:9px;border-radius:12px;border:1px solid #e3e8e2}code{font-size:14px;line-height:1.7;display:block;white-space:pre-wrap;overflow-wrap:anywhere;color:#37555e}summary{cursor:pointer}footer{padding:20px 0;color:#48625c}strong{display:block;margin-bottom:8px}
+</style>
+<header><small>MSL &nbsp; / &nbsp; MYTHICAL SYSTEM LABS</small><h1>Ledger archive</h1>
+<p>Offline view · Verified through block 140 at export. Block 163 is a separate stopped record without a matching signed header. No live balances or transfers.</p><div id="stats"></div></header>
+<main><details><summary>Network and checkpoint</summary><code id="identity"></code></details>
+<input id="filter" type="search" aria-label="Search this tab" placeholder="Search this tab by height, hash or address">
+<nav id="tabs"></nav><p id="count" role="status"></p><div id="rows"></div>
+<footer>All times in UTC. Balances are shown at the signed checkpoint. Shard numbers start at zero.</footer></main>
+<script>
+const data=/*ARCHIVE*/, el=id=>document.getElementById(id)
+const money=value=>{const n=BigInt(value);return n/100000000n+'.'+String(n%100000000n).padStart(8,'0')+' MSL'}
+function add(parent,tag,label){const node=document.createElement(tag);node.textContent=label;parent.append(node);return node}
+el('identity').textContent='Network ID\n'+data.Network+'\nState root\n'+data.Root
+const groups={
+ Payments:data.Payments.slice().reverse().map(p=>['Block '+p.Height+' · '+money(p.Amount),'From  '+p.From,'To    '+p.To,'Fee   '+money(p.Fee),'ID    '+p.ID]),
+ Blocks:data.Blocks.slice().reverse().map(b=>['Block '+b.Height+' · '+b.Time,b.Hash,b.Transactions+' transactions']),
+ Accounts:data.Accounts.map(a=>[money(a.Balance)+' · Shard '+a.Shard,a.Address]),
+ Validators:data.Validators.map((v,i)=>['Validator '+(i+1),v])
+}
+let active='Payments'
+for(const [name,list] of Object.entries(groups)){
+ const box=add(el('stats'),'div',name);add(box,'b',list.length)
+ const tab=add(el('tabs'),'button',name)
+ tab.onclick=()=>{active=name;el('filter').value='';render()}
+}
+function render(){
+ for(const button of el('tabs').children)button.className=button.textContent===active?'active':''
+ const q=el('filter').value.trim()
+ const records=groups[active].filter(row=>/^\d+$/.test(q)&&row[0].startsWith('Block ')?row[0].split(' ')[1]===q:row.join(' ').includes(q))
+ el('count').textContent=records.length+' results · '+data.Shards+' checkpoint shards'
+ el('rows').replaceChildren()
+ for(const [name,...lines] of records){const card=add(el('rows'),'article','');add(card,'strong',name);add(card,'code',lines.join('\n'))}
+}
+el('filter').oninput=render;render()
+</script></html>

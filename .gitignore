@@ -20,3 +20,6 @@
 /lab*
 !/lab_test.go
 /wallet5/web/proof.wasm
+*.archive.proof
+**/demo.json
+**/endorsement-*.lock

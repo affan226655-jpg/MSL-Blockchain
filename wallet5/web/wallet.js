@@ -73,7 +73,7 @@ hook('backup',()=>{page('export');$('backuptext').value=JSON.stringify(current)}
 async function copy(s){try{await navigator.clipboard.writeText(s);note('Copied.')}catch{note('Select and copy the text manually.');if(!$('backuptext').hidden&&value('backuptext'))$('backuptext').select()}}
 for(const id of ['copy','copy2'])hook(id,()=>copy(current.address));hook('copy3',()=>copy(value('backuptext')));
 hook('receive',async()=>{page('in');$('address').textContent=current.address;await MSLqr.toCanvas($('qr'),'msl:'+current.address,{margin:4,width:420})});
-hook('manage',()=>page('create'));hook('back',render);hook('send',()=>{page('out');$('recipient').value='';$('amount').value='';$('guardian').value=''});
+hook('manage',()=>page('create'));hook('back',render);hook('send',()=>{page('out');loadContacts();$('recipient').value='';$('amount').value='';$('guardian').value=''});
 $('accounts').onchange=()=>{current=list.find(x=>x.address===value('accounts'));render()};
 hook('settings',()=>{page('network');$('second').value=localStorage.second||'';$('pin').value=localStorage.pin||'';$('endpoint').value=localStorage.host||'';$('networkid').value=localStorage.network||''});
 hook('connect',async()=>{
@@ -121,7 +121,7 @@ async function state(a){
  }finally{clearTimeout(timer)}
  }));
  all.sort((a,b)=>b.height-a.height);const [s,b]=all,last=JSON.parse(localStorage[cache]||'{"height":0}');
- if(s.height<last.height||s.height===last.height&&s.root!==last.root||b&&(s.height-b.height>2||b.height===s.height&&s.root!==b.root)||localStorage.pin!==pin||localStorage.network!==net||localStorage.host!==host||!Number.isSafeInteger(s.nonce))throw Error('Node disagreement, rollback or network change.');
+ if(s.height<last.height||s.height===last.height&&s.root!==last.root||b&&(s.height-b.height>2||b.height===s.height&&s.root!==b.root)||localStorage.pin!==pin||localStorage.network!==net||localStorage.host!==host||localStorage.second!==second||!Number.isSafeInteger(s.nonce))throw Error('Node disagreement, rollback or network change.');
  localStorage[cache]=JSON.stringify({height:s.height,root:s.root});return s
 }
 hook('receipt',async()=>copy((await state(current)).raw));
@@ -163,7 +163,7 @@ hook('review',async()=>{
  if(enroll&&(l.Guardian||v>=2500000000n||!/^p5[\w-]{43}$/.test(g)||g===a.address))throw Error('Check enrollment. Use a small payment and a separate device.');
  const large=v>=2500000000n,release=large&&l.Unlock;
  if(release&&s.height<release)throw Error('Wait until block '+release);
- page('confirm');draft={a,to,v:String(v),s,host:localStorage.host,pin:localStorage.pin,g,enroll,release};
+ page('confirm');draft={reviewed:Date.now(),second:localStorage.second,a,to,v:String(v),s,host:localStorage.host,pin:localStorage.pin,g,enroll,release};
  $('multi').hidden=!g;$('request').value=JSON.stringify(['MSL6/approve',s.net,a.address,to,String(v),s.nonce,s.fee,g]);
  $('sign').textContent=large&&!release?'Sign notice only':'Sign and send';
  $('reviewtext').textContent=[enroll?'Permanent second signer · '+g:large&&!release?'Notice only · no debit yet':'Verified payment',s.history.some(t=>t.To===to)?'Recent recipient':'New recipient · confirm independently','Remaining after payment '+format(BigInt(s.balance)-v-BigInt(s.fee))+' MSL','Send '+format(v)+' MSL','Fee '+format(s.fee)+' MSL','From '+a.address,'To '+to,'Network '+s.net,'Nonce '+s.nonce].join('\n\n');$('passlabel').hidden=!!a.device
@@ -171,13 +171,15 @@ hook('review',async()=>{
 hook('sign',async()=>{
  const d=draft,{a,to,v,s}=d,pass=value('password');$('password').value='';
  if(value('check')!==to.slice(-6))throw Error('Confirm the address.');
+ const fresh=await state(a);
+ if(d!==draft||a!==current||!validReview13(d,fresh,Date.now(),localStorage))throw Error('Review expired or account details changed. Review the payment again.');
  const fields=[s.net,a.address,to,v,s.nonce,s.fee],msg=JSON.stringify(fields),extra={};
  if(d.g){const reply=JSON.parse(value('answer'));if(await addressOf(bin(reply.key))!==d.g||!await sub.verify(signAlg,await sub.importKey('raw',bin(reply.key),ec,false,['verify']),bin(reply.sig),utf(value('request'))))throw Error('Wrong approval.');
  extra.CoKey=reply.key;extra.CoSig=hex(bin(reply.sig))}
  if(d.enroll){extra.Enroll=d.enroll;extra.Bind=hex(await sign6(a,pass,JSON.stringify(['MSL6/enroll',...fields,d.g])))}
  if(d.release)extra.Release=hex(await sign6(a,pass,JSON.stringify(['MSL6/release',...fields,d.release])))
  const sig=a.device?bin(await callDevice('sign',a.device,msg)):await sub.sign(signAlg,await openKey(a,pass),utf(msg));
- if(d!==draft||a!==current||localStorage.network!==s.net||localStorage.host!==d.host||localStorage.pin!==d.pin)throw Error('Details changed. Review again.');
+ if(d!==draft||a!==current||!validReview13(d,fresh,Date.now(),localStorage)||localStorage.network!==s.net||localStorage.host!==d.host||localStorage.pin!==d.pin)throw Error('Details changed. Review again.');
  if(!await sub.verify(signAlg,await sub.importKey('raw',bin(a.pub),ec,false,['verify']),sig,utf(msg)))throw Error('Device signature failed.');
  const result=await api('submit',{...extra,Transfer:{from:a.address,to,value:v,nonce:s.nonce,fee:s.fee,Ed:a.pub,signature:hex(sig)}});
  render();note('Queued. Sync to confirm finality. '+result.queued)
@@ -195,3 +197,37 @@ hook('inspect',async()=>{
  inspected=JSON.stringify(data);$('details').textContent=[s.limit.Guardian?'Co-sign payment':'Permanent enrollment and payment',format(v)+' MSL','Fee '+format(fee),'From '+from,'To '+to,'Network '+net].join('\n');$('co').disabled=false
 });
 hook('co',async()=>{const msg=inspected,a=current,pw=value('cpw');$('cpw').value='';if(!msg||JSON.stringify(JSON.parse(value('req')))!==msg||JSON.parse(msg)[7]!==a.address)throw Error('Review again.');$('reply').value=JSON.stringify({key:a.pub,sig:base(await sign6(a,pw,msg))})});
+
+function validReview13(d,fresh,now,store){
+ const old=d.s
+ return now>=d.reviewed&&now-d.reviewed<=120000&&store.network===old.net&&store.pin===d.pin&&store.host===d.host&&store.second===d.second&&
+ fresh.net===old.net&&fresh.height>=old.height&&['fee','balance','nonce','day'].every(k=>fresh[k]===old[k])&&JSON.stringify(fresh.limit)===JSON.stringify(old.limit)
+}
+function contactKey13(){
+ if(!localStorage.network||!current)throw Error('Select an account and network first.')
+ return 'contacts13:'+localStorage.network+':'+current.address
+}
+function contacts13(){return JSON.parse(localStorage[contactKey13()]||'[]')}
+function loadContacts(){
+ $('contactName').value=''
+ const select=$('contacts')
+ select.replaceChildren(new Option('Enter address manually',''))
+ if(!localStorage.network)return
+ for(const row of contacts13())select.add(new Option(row.name+' · '+row.address.slice(-8),row.address))
+}
+$('contacts').onchange=()=>{$('recipient').value=value('contacts')}
+hook('forgetContact',()=>{
+ const id=value('contacts')
+ if(!id)throw Error('Select a contact first.')
+ localStorage[contactKey13()]=JSON.stringify(contacts13().filter(row=>row.address!==id))
+ loadContacts();$('recipient').value=''
+})
+hook('saveContact',()=>{
+ const name=value('contactName').trim(),address=value('recipient').trim()
+ if(!name||!/^p5[\w-]{43}$/.test(address)||url(bin(address.slice(2).replaceAll('-','+').replaceAll('_','/')))!==address.slice(2)||address===current.address)throw Error('Check the recipient address and name.')
+ const rows=contacts13()
+ if(rows.some(r=>r.name.toLowerCase()===name.toLowerCase()||r.address===address))throw Error('Name or address already saved.')
+ if(rows.length>=200)throw Error('Address book full.')
+ localStorage[contactKey13()]=JSON.stringify([...rows,{name,address}])
+ loadContacts();note('Contact saved locally. Verify the full address before signing.')
+})

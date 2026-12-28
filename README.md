@@ -1,4 +1,6 @@
-# Mythical System Labs • 11.1 • Same-chain upgrade
+# Mythical System Labs • 13.0 tools • Same-chain upgrade
+
+[Release 13](UPGRADE13.md) adds encrypted observer recovery, a searchable offline explorer, optional proposal packing, wallet checks and developer tooling. The original network is offline.
 
 [Operator tools and verification results](OPERATIONS12.md) cover signed replicas, endpoint routing, hybrid approvals, recovery and the local EVM preview. The v11 consensus format remains unchanged.
 

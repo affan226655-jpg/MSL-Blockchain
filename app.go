@@ -218,6 +218,10 @@ func main() {
 		phoneCLI(dir)
 	case "release-vote", "release-check":
 		releaseCLI(dir)
+	case "backup13", "restore13", "scrub13":
+		recoveryCLI13(os.Args)
+	case "archive13":
+		export13(dir)
 	case "explorer":
 		explorer(dir)
 	case "founder", "roster", "ceremony", "join":

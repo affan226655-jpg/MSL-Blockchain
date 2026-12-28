@@ -28,9 +28,10 @@ var script []byte
 var artifact []byte
 
 type simulator struct {
-	addr common.Address
-	cfg  runtime.Config
-	gate chan struct{}
+	addr    common.Address
+	cfg     runtime.Config
+	gate    chan struct{}
+	history []receipt13
 }
 
 func build(id uint64) *simulator {
@@ -96,6 +97,8 @@ func (s *simulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(s.cfg.ChainConfig.ChainID.String())
 	case "web3_clientVersion":
 		reply("MSL/SimulationOnly")
+	case "msl_demoReceipts":
+		reply(s.history)
 	case "msl_preview":
 		reply(map[string]any{"active": false, "contract": s.addr, "demoHolder": s.cfg.Origin})
 	case "eth_getCode":
@@ -128,7 +131,7 @@ func (s *simulator) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func main() {
-	if len(os.Args) != 2 {
+	if len(os.Args) != 2 && len(os.Args) != 3 && len(os.Args) != 5 {
 		log.Fatal("pass networks/msl-mainnet.json")
 	}
 	b, err := os.ReadFile(os.Args[1])
@@ -141,6 +144,16 @@ func main() {
 		log.Fatal("expected planned MSL metadata")
 	}
 	s := build(meta.NumericID)
+	if len(os.Args) > 2 {
+		s.history, err = s.journal13(os.Args[2], os.Args[3:]...)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if len(os.Args) == 5 {
+			json.NewEncoder(os.Stdout).Encode(s.history[len(s.history)-1])
+			return
+		}
+	}
 	fmt.Println("Simulation only. No connected chain.", s.addr)
 	log.Fatal((&http.Server{Addr: "127.0.0.1:18645", Handler: s, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 10 * time.Second}).ListenAndServe())
 }
