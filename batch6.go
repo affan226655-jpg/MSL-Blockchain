@@ -12,7 +12,7 @@ func (s Snapshot5) batch6(raw [][]byte, h int64) (Snapshot5, int) {
 	var batch []Transfer
 	for _, b := range raw[:min(32, len(raw))] {
 		var m Item5
-		if len(b) > 256000 || json.Unmarshal(b, &m) != nil || !s.check11(m) || m.Budget != nil || m.Pulse != nil || m.Change != nil || m.Transfer == nil {
+		if len(b) > 256000 || json.Unmarshal(b, &m) != nil || m.Pay != nil || !s.check11(m) || m.Budget != nil || m.Pulse != nil || m.Change != nil || m.Transfer == nil {
 			break
 		}
 		t := *m.Transfer

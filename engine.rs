@@ -326,3 +326,17 @@ fn adaptive_pressure() {
     assert!(msl_budget(80,2,8) < msl_budget(80,0,0));
     assert_eq!(msl_budget(u32::MAX,u32::MAX,u32::MAX),180);
 }
+
+// Compute the merchant remainder without allowing over-allocation or dust.
+#[no_mangle]
+pub extern "C" fn msl_remainder15(total:u64, allocated:u64) -> u64 {
+    if total >= 2_500_000_000 { return 0; }
+    total.checked_sub(allocated).unwrap_or(0)
+}
+#[cfg(test)]
+#[test]
+fn split_bounds15() {
+    assert_eq!(msl_remainder15(150, 35), 115);
+    assert_eq!(msl_remainder15(100, 101), 0);
+    assert_eq!(msl_remainder15(u64::MAX, 1), 0);
+}

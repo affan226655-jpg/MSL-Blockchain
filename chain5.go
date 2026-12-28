@@ -36,7 +36,8 @@ func (c Change5) message(net string) []byte {
 }
 
 type Item5 struct {
-	Certificate                  *Cert11 `json:",omitempty"`
+	Pay                          *Action15 `json:",omitempty"`
+	Certificate                  *Cert11   `json:",omitempty"`
 	Budget                       *Plan8
 	Pulse                        *Pulse7
 	Transfer                     *Transfer
@@ -46,6 +47,7 @@ type Item5 struct {
 }
 type Payment5 = light6.Payment
 type Snapshot5 struct {
+	Pay       *Book15 `json:",omitempty"`
 	Plan      *Plan11 `json:",omitempty"`
 	Eco       Economy8
 	Reg       Registry7
@@ -97,6 +99,10 @@ func (s Snapshot5) apply(raw []byte, h int64) (Snapshot5, *ab.ValidatorUpdate, e
 	return s.applyBody11(m, h)
 }
 func (s Snapshot5) applyBody11(m Item5, h int64) (Snapshot5, *ab.ValidatorUpdate, error) {
+	if m.Pay != nil {
+		next, err := s.pay15(m, h)
+		return next, nil, err
+	}
 	if m.Budget != nil {
 		if m.Transfer != nil || m.Pulse != nil || m.Change != nil {
 			return s, nil, denied
@@ -350,6 +356,9 @@ func (a *App5) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == "POST" && r.URL.Path == "/v12/delta" {
 		a.delta12(w, r)
+		return
+	}
+	if a.gateway16(w, r) {
 		return
 	}
 	if a.http11(w, r) {

@@ -121,8 +121,7 @@ func (s Snapshot5) check11(m Item5) bool {
 		}
 		seen[k] = true
 	}
-	for _, id := range []string{m.Transfer.From, m.Transfer.To} {
-		i := lane11(id, len(groups))
+	for _, i := range m.lanes15(len(groups)) {
 		if i < 0 {
 			return false
 		}
@@ -202,8 +201,7 @@ func (a *App5) http11(w http.ResponseWriter, r *http.Request) bool {
 	}
 	pub := a.duty[32:]
 	eligible := false
-	for _, id := range []string{m.Transfer.From, m.Transfer.To} {
-		i := lane11(id, len(g))
+	for _, i := range m.lanes15(len(g)) {
 		if i < 0 {
 			w.WriteHeader(400)
 			return true

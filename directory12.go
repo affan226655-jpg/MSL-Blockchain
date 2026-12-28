@@ -69,8 +69,7 @@ func (a *App5) targets12(s Snapshot5, m Item5) ([]endpoint12, error) {
 	}
 	selected := map[string]bool{}
 	groups := s.groups11()
-	for _, id := range []string{m.Transfer.From, m.Transfer.To} {
-		i := lane11(id, len(groups))
+	for _, i := range m.lanes15(len(groups)) {
 		if i < 0 {
 			return nil, denied
 		}

@@ -212,6 +212,8 @@ func main() {
 	}
 	dir := os.Args[2]
 	switch os.Args[1] {
+	case "pay-bytes15", "pay-review15", "pay-proof15":
+		runPay15()
 	case "register", "approve", "admit":
 		governCLI(dir)
 	case "pair", "rebind":

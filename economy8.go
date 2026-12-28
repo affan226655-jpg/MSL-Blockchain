@@ -77,6 +77,20 @@ func (s Snapshot5) audit8() (uint64, bool) {
 		liquid += v
 	}
 	total := liquid
+	if s.Pay != nil {
+		for _, o := range s.Pay.Orders {
+			if o.Status == "held" {
+				if o.Terms.Amount > cap8-total {
+					return 0, false
+				}
+				total += o.Terms.Amount
+			}
+			if o.Reserve > cap8-total {
+				return 0, false
+			}
+			total += o.Reserve
+		}
+	}
 	for _, v := range s.Eco.Funds {
 		if v > cap8-total {
 			return 0, false

@@ -1,4 +1,6 @@
-# Mythical System Labs • 14.0 security tools • Same-chain upgrade
+# Mythical System Labs · MSL Pay sandbox
+
+[Payment protocol 15, gateway 16 and security controls 21](PAY15.md) build on the v14 node. Payment actions are restricted to the private testnet starting with 3ce99676. This source update has not started the validators. The older network IDs and signed archives below are historical fixtures.
 
 [Release 14](SECURITY14.md) isolates HTTP client limits and adds persistent peer holds, a local dashboard and optional shared budgets. Read the gateway migration instructions before enabling the new mutual TLS configuration.
 
@@ -33,13 +35,13 @@ On Linux amd64 use Go 1.26.12, Rust 1.85.1, GCC, Make, OpenSSL development files
 
 For the wallet checks, run `npm ci` in `wallet5`. For the local lab read [README11.md](README11.md). Run the checksum check on a clean checkout before regenerating files. Private validator state must be maintained separately. Cloning the repository does not grant signing rights.
 
-## What was verified
+## Historical v14 results on the retired testnet
 
 The existing private unified network resumed at height 131. The new binary continued it through height 163 using the original nine homes. All nine stopped with the same app hash. All five original transfers remain in the same order. The eight validator balances increased with scheduled test rewards. The four recipient balances and every account nonce stayed the same at the signed height 140 comparison. This is a single-host sandbox. Previous temporary wallet test keys were ephemeral. Having the history does not restore spending access.
 
 The included read-only records contain test addresses and public ledger data. The package excludes node homes, wallet private keys, backup secrets and validator signing state. It cannot operate the original validators by itself. Never clone active signer data. The latest local report at 163 has no following signed header included. The signed history in this release extends through 140.
 
-## Check the saved evidence offline
+## Check the retired network evidence offline
 
 After building the node, run from this repository with the libraries described in STORAGE.md. The hashes below identify this sandbox. For real operators the expected network ID and validator pin must come from independently trusted records. The included checksums are not independent certification.
 
