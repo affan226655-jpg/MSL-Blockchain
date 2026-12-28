@@ -62,6 +62,8 @@ type Snapshot5 struct {
 	Limits    map[string]light6.Limit
 }
 type App5 struct {
+	records211   map[string][]byte
+	lastBlock211 time.Time
 	peerClient14 *http.Client
 	duty         ed25519.PrivateKey
 	peers11      []string
@@ -263,6 +265,7 @@ func (a *App5) FinalizeBlock(_ context.Context, r *ab.RequestFinalizeBlock) (*ab
 	}
 	s := a.state
 	out := new(ab.ResponseFinalizeBlock)
+	a.records211 = map[string][]byte{}
 	s.begin7(r)
 	s.Day = max(s.Day, r.Time.Unix()/86400)
 	for i := 0; i < len(r.Txs); {
@@ -289,12 +292,22 @@ func (a *App5) FinalizeBlock(_ context.Context, r *ab.RequestFinalizeBlock) (*ab
 				}
 			}
 			s = next
+			if s.Pay != nil && s.Pay != a.state.Pay {
+				var item Item5
+				if json.Unmarshal(tx, &item) == nil && item.Pay != nil {
+					x := item.Pay.Terms
+					if o, ok := s.Pay.Orders[x.Merchant+"/"+x.ID]; ok && o.Height == r.Height && isOrder211(item.Pay.Kind) {
+						s.event211(o, a.records211)
+					}
+				}
+			}
 			if u != nil {
 				out.ValidatorUpdates = append(out.ValidatorUpdates, *u)
 			}
 		}
 		out.TxResults = append(out.TxResults, v)
 	}
+	s.close211(r.Height, a.records211)
 	s.pay8(a.state, r)
 	s.advance11(a.state, r.Height)
 	if _, ok := s.audit8(); !ok {
@@ -315,9 +328,11 @@ func (a *App5) Commit(context.Context, *ab.RequestCommit) (*ab.ResponseCommit, e
 	if e != nil {
 		return nil, e
 	}
-	if e = a.rocks.commit(a.pending, raw, a.pending.Height%64 == 0); e != nil {
+	if e = a.rocks.commit211(a.pending, raw, a.pending.Height%64 == 0, a.records211); e != nil {
 		return nil, e
 	}
+	a.records211 = nil
+	a.lastBlock211 = time.Now()
 	a.previous = a.state
 	a.state = a.pending
 	if a.state.Height%64 == 0 {
@@ -534,6 +549,8 @@ func chainCLI(dir string) {
 	service, e := srv.NewServer("tcp://"+addr(2), "socket", a)
 	must(e)
 	must(service.Start())
+	stopHooks := a.startHooks211()
+	defer stopHooks()
 	label := "MSL9"
 	if a.state.Plan != nil {
 		label = "MSL11"

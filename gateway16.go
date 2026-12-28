@@ -104,6 +104,15 @@ func (a *App5) gateway16(w http.ResponseWriter, r *http.Request) bool {
 		w.WriteHeader(401)
 		return true
 	}
+	if r.Method == "GET" && path == "ready" {
+		ready := a.ready211(r.Context())
+		if !ready {
+			w.Header().Set("Retry-After", "2")
+			w.WriteHeader(503)
+		}
+		w.Write(enc(map[string]any{"ready": ready, "height": s.Height}))
+		return true
+	}
 	if r.Method == "POST" && path != "webhooks" {
 		var m Item5
 		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128000))
@@ -112,6 +121,13 @@ func (a *App5) gateway16(w http.ResponseWriter, r *http.Request) bool {
 			w.WriteHeader(400)
 			return true
 		}
+		if !a.wait211(r.Context()) {
+			w.Header().Set("Retry-After", "2")
+			w.WriteHeader(503)
+			w.Write(enc(map[string]string{"error": "node_not_ready"}))
+			return true
+		}
+		s = a.view11()
 		if _, e := s.pay15(m, s.Height+1); e != nil {
 			w.WriteHeader(409)
 			return true
@@ -127,11 +143,13 @@ func (a *App5) gateway16(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	if r.Method == "GET" && path == "merchants" {
+		var sequence uint64
 		status := "unregistered"
 		if s.Pay != nil && s.Pay.Merchants[merchant] != "" {
 			status = s.Pay.Merchants[merchant]
+			sequence = s.Pay.Sequence[merchant]
 		}
-		w.Write(enc(map[string]any{"merchant": merchant, "status": status, "network": s.Network, "height": s.Height, "fee": s.Ledger.Fee}))
+		w.Write(enc(map[string]any{"nextOrderId": fmt.Sprintf("s21.%d", sequence+1), "merchant": merchant, "status": status, "network": s.Network, "height": s.Height, "fee": s.Ledger.Fee}))
 		return true
 	}
 	id := r.URL.Query().Get("id")
@@ -150,6 +168,11 @@ func (a *App5) gateway16(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	o, ok := s.Pay.Orders[k]
+	archived := false
+	if !ok && strings.HasPrefix(id, "s21.") {
+		o, ok = a.archived211(k)
+		archived = ok
+	}
 	if !ok {
 		w.WriteHeader(404)
 		return true
@@ -172,7 +195,7 @@ func (a *App5) gateway16(w http.ResponseWriter, r *http.Request) bool {
 	}
 	switch path {
 	case "orders", "payments", "settlements", "refunds":
-		w.Write(enc(map[string]any{"order": o, "settled": o.Status == "settled", "expired": o.Status == "open" && s.Height >= o.Terms.Expiry, "height": s.Height, "network": s.Network}))
+		w.Write(enc(map[string]any{"archived": archived, "order": o, "settled": o.Status == "settled", "expired": o.Status == "open" && s.Height >= o.Terms.Expiry, "height": s.Height, "network": s.Network}))
 	case "payment-links", "qr":
 		if o.Status != "open" || s.Height >= o.Terms.Expiry || s.Pay.Merchants[merchant] != "verified" {
 			w.WriteHeader(409)
@@ -191,6 +214,10 @@ func (a *App5) gateway16(w http.ResponseWriter, r *http.Request) bool {
 		w.Header().Set("Content-Type", "image/png")
 		w.Write(png)
 	case "payments/verify":
+		if archived {
+			w.WriteHeader(410)
+			return true
+		}
 		if o.Status != "settled" || r.URL.Query().Get("receipt") != o.Receipt || r.URL.Query().Get("amount") != fmt.Sprint(o.Terms.Amount) {
 			w.WriteHeader(409)
 			return true
@@ -200,7 +227,11 @@ func (a *App5) gateway16(w http.ResponseWriter, r *http.Request) bool {
 			w.WriteHeader(503)
 			return true
 		}
-		w.Write(enc(rec))
+		if r.URL.Query().Get("format") == "raw" {
+			w.Write(enc(rec))
+		} else {
+			w.Write(enc(envelope211(rec)))
+		}
 	default:
 		w.WriteHeader(404)
 	}

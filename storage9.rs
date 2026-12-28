@@ -103,9 +103,10 @@ pub unsafe extern "C" fn store_commit(
     root: *const u8,
     h: u64,
     save: u8,
+    batch: Handle,
     err: *mut Handle,
 ) {
-    let b = Batch(rocksdb_writebatch_create());
+    let b = Batch(batch);
     let raw = slice::from_raw_parts(data, size);
     let digest = slice::from_raw_parts(root, 32);
     b.put(b"state", raw);

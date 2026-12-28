@@ -7,7 +7,9 @@ void* store_open(char*, uint8_t,void**);
 void store_close(void*);
 void store_free(void*);
 void* store_read(void*,void*,size_t,size_t*,void**);
-void store_commit(void*,void*,size_t,void*,uint64_t,uint8_t,void**);
+void* rocksdb_writebatch_create(void);
+void rocksdb_writebatch_put(void*,const char*,size_t,const char*,size_t);
+void store_commit(void*,void*,size_t,void*,uint64_t,uint8_t,void*,void**);
 void store_prune(void*,uint64_t,void**);
 uint64_t store_first(void*);
 size_t store_codec(void*,size_t,void*,size_t,int);
@@ -94,6 +96,9 @@ func (d *store9) get(key string) ([]byte, error) {
 func (d *store9) first() int64 { return int64(C.store_first(d.ptr)) }
 func version9(h int64) string  { return "v" + string(binary.BigEndian.AppendUint64(nil, uint64(h))) }
 func (d *store9) commit(s Snapshot5, raw []byte, checkpoint bool) error {
+	return d.commit211(s, raw, checkpoint, nil)
+}
+func (d *store9) commit211(s Snapshot5, raw []byte, checkpoint bool, records map[string][]byte) error {
 	var err unsafe.Pointer
 	var flag C.uint8_t
 	if checkpoint {
@@ -103,7 +108,12 @@ func (d *store9) commit(s Snapshot5, raw []byte, checkpoint bool) error {
 		return denied
 	}
 	root := digest5(s)
-	C.store_commit(d.ptr, unsafe.Pointer(&raw[0]), C.size_t(len(raw)), unsafe.Pointer(&root[0]), C.uint64_t(s.Height), flag, &err)
+	// The Rust commit takes ownership of the batch. RocksDB copies each key and value.
+	batch := C.rocksdb_writebatch_create()
+	for key, v := range records {
+		C.rocksdb_writebatch_put(batch, (*C.char)(unsafe.Pointer(unsafe.StringData(key))), C.size_t(len(key)), (*C.char)(unsafe.Pointer(unsafe.SliceData(v))), C.size_t(len(v)))
+	}
+	C.store_commit(d.ptr, unsafe.Pointer(&raw[0]), C.size_t(len(raw)), unsafe.Pointer(&root[0]), C.uint64_t(s.Height), flag, batch, &err)
 	return dbError9(err)
 }
 

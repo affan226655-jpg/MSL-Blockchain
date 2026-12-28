@@ -49,7 +49,7 @@ func cli15(args []string) error {
 		}
 		h, e := strconv.ParseInt(args[8], 10, 64)
 		var r Record111
-		if e != nil || h < 1 || read(args[2], &r) != nil || r.State.Pay == nil || r.State.Height < h || r.verify(network15, pin15) != nil {
+		if e != nil || h < 1 || readProof211(args[2], &r) != nil || r.State.Pay == nil || r.State.Height < h || r.verify(network15, pin15) != nil {
 			return denied
 		}
 		o := r.State.Pay.Orders[args[3]+"/"+args[4]]

@@ -1,4 +1,6 @@
-# Mythical System Labs · MSL Pay sandbox
+# Mythical System Labs · MSL Pay 21.1 sandbox
+
+[21.1 upgrade and recovery guide](STABILITY211.md) covers lossless payment proofs, readiness checks, rolling order history and persistent webhook retries.
 
 [Payment protocol 15, gateway 16 and security controls 21](PAY15.md) build on the v14 node. Payment actions are restricted to the private testnet starting with 3ce99676. This source update has not started the validators. The older network IDs and signed archives below are historical fixtures.
 

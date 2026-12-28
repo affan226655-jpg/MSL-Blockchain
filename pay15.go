@@ -14,9 +14,10 @@ import (
 // Never activate on the retired v14 genesis.
 const network15 = "3ce99676abf7e64307dfd414378bc669ed0e4161b44a0197b89404a7f57533d7"
 
-var id15 = regexp.MustCompile("^[a-zA-Z0-9_-]{8,64}$")
+var id15 = regexp.MustCompile(`^([a-zA-Z0-9_-]{8,64}|s21\.[1-9][0-9]{0,15})$`)
 
 type Terms15 struct {
+	CloseAt             int64 `json:",omitempty"`
 	Merchant, Payer, ID string
 	Amount              uint64
 	Expiry, HoldUntil   int64
@@ -44,6 +45,9 @@ type Mandate15 struct {
 	Left           uint64
 }
 type Book15 struct {
+	Sequence  map[string]uint64 `json:",omitempty"`
+	Events    map[string]uint64 `json:",omitempty"`
+	Archive   string            `json:",omitempty"`
 	Merchants map[string]string
 	Orders    map[string]Order15
 	Mandates  map[string]Mandate15
@@ -99,7 +103,7 @@ func (s Snapshot5) pay15(m Item5, h int64) (Snapshot5, error) {
 	if _, ok := public(actor); !ok || !hybridOK(a.domain(s.Network), t) {
 		return old, denied
 	}
-	b := Book15{map[string]string{}, map[string]Order15{}, map[string]Mandate15{}}
+	b := Book15{Merchants: map[string]string{}, Orders: map[string]Order15{}, Mandates: map[string]Mandate15{}}
 	if s.Pay != nil {
 		b = *s.Pay
 		b.Merchants = maps.Clone(b.Merchants)
@@ -154,7 +158,7 @@ func (s Snapshot5) pay15(m Item5, h int64) (Snapshot5, error) {
 	n := *t.Nonce + 1
 	ac.Nonce = &n
 	s.Ledger.Accounts[actor] = ac
-	if !id15.MatchString(x.ID) {
+	if !id15.MatchString(x.ID) || !b.sequence211(a, h) {
 		return old, denied
 	}
 	switch a.Kind {
@@ -209,7 +213,7 @@ func (s Snapshot5) pay15(m Item5, h int64) (Snapshot5, error) {
 		b.Mandates[key] = d
 		return s, nil
 	case "create":
-		if actor != merchant || state != "verified" || exists || len(b.Orders) >= 4096 || x.Amount == 0 || x.Expiry <= h || x.Expiry-h > 100000 || x.HoldUntil != 0 && (x.HoldUntil <= x.Expiry || x.HoldUntil-x.Expiry > 100000) || x.Payer == merchant || len(x.Payer) != 45 {
+		if actor != merchant || state != "verified" || exists || len(b.Orders) >= 8192 || x.Amount == 0 || x.Expiry <= h || x.Expiry-h > 100000 || x.HoldUntil != 0 && (x.HoldUntil <= x.Expiry || x.HoldUntil-x.Expiry > 100000) || x.Payer == merchant || len(x.Payer) != 45 {
 			return old, denied
 		}
 		if _, ok := public(x.Payer); !ok {
@@ -280,7 +284,7 @@ func (s Snapshot5) pay15(m Item5, h int64) (Snapshot5, error) {
 		o.Status = "settled"
 	case "refund":
 		// Full merchant-funded refund, including any previously distributed shares.
-		if !same || actor != merchant || o.Status != "settled" || state != "verified" || !debit(actor, x.Amount) {
+		if !same || x.CloseAt > 0 && h >= x.CloseAt || actor != merchant || o.Status != "settled" || state != "verified" || !debit(actor, x.Amount) {
 			return old, denied
 		}
 		s.credit8(x.Payer, x.Amount)
