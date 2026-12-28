@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>MSL · Economy lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#142d29;font:15px/1.5 system-ui}main{max-width:1140px;margin:auto;padding:24px}header,nav,.row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}header{border-bottom:1px solid #ccd6ce;padding-bottom:16px}strong{letter-spacing:2px;font-size:13px}a{color:inherit;text-decoration:none}nav{gap:18px}nav a:hover{text-decoration:underline}small,label{font-size:13px;color:#536962}h1{font:500 clamp(35px,6vw,68px)/1.05 Georgia;margin:26px 0 9px}h2{font-size:20px;margin:0 0 14px}p{margin:8px 0 16px}section,article{min-width:0;background:white;border:1px solid #dee5dc;border-radius:18px;padding:22px;margin-top:16px}.grid,.stats{display:grid;grid-template-columns:1fr 1fr;gap:14px}.stats{grid-template-columns:repeat(4,1fr)}article b{display:block;font-size:clamp(17px,2vw,24px);overflow-wrap:anywhere}article:first-child,.hero{background:#0b433a;color:#fff}article:first-child small,.hero small{color:#b9ddd3}.bar{display:flex;height:18px;border-radius:6px;overflow:hidden;margin:12px 0}.bar span{min-width:0}i{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:3px}.row{border-bottom:1px solid #e4ece6;padding:7px 0}.row:last-child{border:0}b{font-variant-numeric:tabular-nums}input,button{width:100%;background:#f5f7f4;padding:11px 10px;border:1px solid #c8d4cb;border-radius:8px;font:inherit;color:inherit}input[type=range]{accent-color:#107860;padding:0}button{cursor:pointer;width:auto;color:#164c40;background:#e4f6cb}label{display:block;margin-top:9px}.hero b{color:#d0f8a0}.hero .row{border-color:#336058}#status{color:#176651;font-weight:bold}footer{padding:20px 0;font-size:13px}#curve{display:flex;height:116px;align-items:end;gap:2px;margin:12px 0}#curve span{flex:1;background:#95c8b7;border-radius:3px 3px 0 0}#curve .chosen{background:#e08045}#hint{color:#ad431a}#events{overflow-wrap:anywhere}summary{cursor:pointer;font-weight:bold} @media(max-width:760px){main{padding:14px}.stats{grid-template-columns:1fr 1fr;gap:8px}.grid{display:block}article,section{padding:15px}.row{font-size:14px}nav{gap:10px}}
+</style><main>
+<header><strong>◈ MYTHICAL SYSTEM LABS</strong><nav><a href="#funds">Supply</a><a href="#lab">Calculator</a><a href="#plan">Roadmap</a></nav></header>
+<h1>MSL economy</h1><div id=status>Reading account totals…</div>
+<div class=stats id=summary></div>
+<div class=grid><section id=funds><h2>Where the coins are</h2><small>Current balances · MSL</small><div class=bar id=strip></div><div id=pool></div></section>
+<section><h2>Network checks</h2><div id=checks></div><p id=hint></p><small>The separate ML score is trained on synthetic examples only. Activity score uses equal-value return transfers and sender concentration across the latest 1,000 payments. It flags patterns for review and cannot identify intent. Supply reconciliation uses local node data.</small><p id=events></p></section></div>
+<section id=lab><div class=row><h2>100-year simulator</h2><button id=reset>Reset example</button></div><p>Change the assumptions below. Simulation only. No transactions are submitted.</p>
+<label>Year <b id=yearval></b><input id=year type=range min=1 max=101 value=1></label><div id=curve></div><small>Annual scheduled validator rewards · years 1 to 100. Year 101 uses only available future reserves and fees.</small>
+<div class=grid><div>
+<label>Daily payments<input id=tx type=number min=0 max=1000000000 step=1 value=10000000></label>
+<label>Average fee in MSL<input id=fee type=number min=0.000001 max=0.001 step=0.000001 value=0.001></label>
+<label>Active validators<input id=nodes type=number min=4 max=32 value=31></label>
+<label>Monthly cost per validator in MSL equivalents<input id=cost type=number min=0 max=1000000000 value=5000></label>
+<label>Future reserve at start of selected year · MSL<input id=reserve type=number min=0 max=1000000000 value=0></label>
+</div><section class=hero><h2>Estimated annual results</h2><div id=out></div><small>Assumes constant volume, equal participation and eligible standby nodes. Model uses opening reserve for the year 101 draw. No market value or guaranteed income is assumed.</small></section></div>
+<p id=advice></p></section>
+<div class=grid><section><h2>Fee distribution</h2><div id=split></div><small>Any unclaimed validator share goes back to the future reserve. Burn pauses in year one, emergencies and low-reserve conditions.</small></section>
+<section><h2>Founder vesting</h2><p>5 crore MSL · 3 years locked, then gradual release into a governance-controlled fund.</p><div id=vesting></div><small>All treasury payments require more than two thirds of member signatures and a 48-hour waiting period. No direct founder withdrawal.</small></section></div>
+<section id=plan><h2>Development roadmap</h2><div id=road></div></section>
+<section><details><summary>Business ecosystem · planned services</summary><p>MSL Wallet supports test transfers. Merchant payments, international remittances, business payroll, payment gateways, identity, cloud services, exchange, fiat-backed settlement and developer APIs are future work. No bank integrations or fiat redemption are available.</p></details></section>
+<footer>MSL 8.1 · Test network · 1 MSL = 100,000,000 base units · All years use 365 days</footer></main>
+<script>
+const $=id=>document.getElementById(id),fmt=x=>x.toLocaleString('en-IN',{maximumFractionDigits:8}),msl=x=>fmt(Number(x)/1e8),add=(p,t,v)=>{const n=document.createElement(t);n.textContent=v;p.append(n);return n};
+function rows(id,items){let el=$(id);el.replaceChildren();for(let [a,b] of items){let r=add(el,'div','');r.className='row';add(r,'span',a);add(r,'b',b)}}
+const payout=y=>y<=5?2e7:y<=10?15e6:y<=20?75e5:y<=30?4e6:y<=50?2e6:y<=75?5e5:y<=100?3e5:0;
+const stages=[[3,0],[5,1e7],[5,125e5],[5,125e5],[5,1e7],[2,5e6]];
+function model(){
+ let y=+$('year').value;$('yearval').textContent=y
+ let tx=+$('tx').value,fee=+$('fee').value,n=+$('nodes').value,cost=+$('cost').value,fund=+$('reserve').value
+ $('curve').replaceChildren();let prior=0
+ for(let i=1;i<=100;i++){let p=add($('curve'),'span','');p.style.height=Math.max(3,payout(i)/2e7*100)+'%';p.title='Year '+i+' · '+fmt(payout(i));if(i===y)p.className='chosen';if(i<y)prior+=payout(i)}
+ if([...document.querySelectorAll('input')].some(x=>!x.value||!x.validity.valid)){for(let k of ['out','split'])$(k).replaceChildren();$('advice').textContent='Check the input ranges and fee increment.';return}
+ let burn=y===1||35e7-prior+fund<3e5?0:tx>=1e8?5:tx>=1e7?3:1
+ const annual=tx*fee*365,draw=y>100?Math.min(3e5,fund):0,net=annual*.45+payout(y)+draw,margin=net/n-cost*12
+ let vest=0,t=y;for(let [years,amt] of stages){vest+=amt*Math.min(years,Math.max(0,t))/years;t-=years}
+ rows('out',[['Fee revenue',fmt(annual)],['Scheduled rewards',fmt(payout(y))],['Reserve draw',fmt(draw)],['Burned',fmt(annual*burn/100)],['End future reserve',fmt(fund-draw+annual*(23-burn)/100)],['Team unlocked to date',fmt(vest)],['Monthly per active node',fmt(net/n/12)],['Annual surplus per node',fmt(margin)],['Break-even daily payments',fmt(Math.ceil(Math.max(0,n*cost*12-payout(y)-draw)/(fee*365*.45)))]])
+ rows('split',[['Active validators',45],['Standby',5],['Future reserve',23-burn],['Development',10],['Security',7],['Emergency',5],['Ecosystem',5],['Burn',burn]].map(([k,v])=>[k,v+'%']))
+ $('advice').textContent=margin<0?'Estimated shortfall. Review validator costs, fee income and reserve needs.':'This example covers the entered costs. Test lower volume and higher expenses before relying on it.'
+}
+rows('vesting',[['Years 1–3','0%'],['4–8','20%'],['9–13','25%'],['14–18','25%'],['19–23','20%'],['24–25','10%']])
+rows('road',[['1–2','Testnet and independent audits'],['3–5','Mainnet readiness review'],['6–10','International partners'],['11–20','Merchant services'],['21–30','Validator funding review'],['31–50','Fee sustainability'],['51–100','Reserve resilience']])
+document.querySelectorAll('input').forEach(x=>x.oninput=model);$('reset').onclick=()=>{document.querySelectorAll('input').forEach(x=>x.value=x.defaultValue);model()};model()
+function show(d,label){
+ const f=d.funds,s=d.signals,sum=Object.values(f).reduce((a,b)=>a+BigInt(b),BigInt(d.liquid)+BigInt(d.burned))
+ $('status').textContent=label+' · Block '+d.height+' · '+(d.verified&&sum===BigInt(d.cap)?'Supply reconciled':'Supply mismatch')
+ $('summary').replaceChildren();for(let [k,v] of [['Maximum MSL',msl(d.cap)],['In accounts',msl(d.liquid)],['Validator pool',msl(f.validator)],['Total burn',msl(d.burned)]]){let a=add($('summary'),'article','');add(a,'small',k);add(a,'b',v)}
+ const parts=[['In accounts',d.liquid],...Object.entries(f),['Burned',d.burned]];$('strip').replaceChildren();$('pool').replaceChildren()
+ parts.forEach(([k,v],i)=>{let color='hsl('+(150+i*53)%360+' 40% 42%)',p=add($('strip'),'span','');p.style.width=(100*Number(v)/Number(d.cap))+'%';p.style.background=color;let el=add($('pool'),'div','');el.className='row';let name=add(el,'span',k==='teamLocked'?'Team locked':k[0].toUpperCase()+k.slice(1));let dot=document.createElement('i');dot.style.background=color;name.prepend(dot);add(el,'b',msl(v))})
+ rows('checks',[['Fee · MSL',msl(d.fee)],['Burn share',d.rate+'%'],['Today’s payments',d.today],['Fees collected',msl(s.fees)],['Fee rewards paid',msl(s.paid)],['Schedule released',msl(d.released)],['Team vested',msl(d.vested)],['Active seats',d.active],['Return pairs',s.pairs],['Synthetic model · advisory',s.modelScore<0?'Small sample':s.modelScore+'/100'],['Activity score',s.sample<10?'Small sample':s.score+'/100'],['Reserve coverage at 3 lakh/year',fmt(Number(f.future)/3e13)+' years'],['Treasury sequence',d.seq]])
+ $('hint').textContent=d.emergency?'Emergency burn pause':s.score>=65?'Review repeated account activity.':''
+ $('events').textContent=(d.pending?'Pending '+d.pending.Pool+' · due '+new Date(d.due*1000).toISOString():'No queued treasury payment')+' '+(d.events||[]).slice(-3).join(' • ')
+}
+async function refresh(){try{const r=await fetch('/v8/economy',{cache:'no-store',signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error();show(await r.json(),'Local testnet')}catch{$('status').textContent='Node offline · displayed values may be stale'}}refresh();setInterval(refresh,10000)
+</script></html>

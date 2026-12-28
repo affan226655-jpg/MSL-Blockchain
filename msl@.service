@@ -1,0 +1,17 @@
+[Unit]
+Description=MSL private validator %i
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=%h/.local/share/msl/%i/node-%i/mesh.json
+
+[Service]
+Type=simple
+UMask=0077
+NoNewPrivileges=yes
+ExecStart=%h/.local/bin/msl node %h/.local/share/msl/%i %i
+Restart=on-failure
+RestartSec=10s
+LimitNOFILE=4096
+
+[Install]
+WantedBy=default.target

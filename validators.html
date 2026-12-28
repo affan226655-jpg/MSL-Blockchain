@@ -1,0 +1,42 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>MSL • Validator console</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1160px;padding:22px;color:#ebf3fb;background:#0a121a;font:15px/1.55 system-ui}header,nav,.line{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}header{border-bottom:1px solid #253343;padding-bottom:20px}strong{letter-spacing:2px}b,em{color:#58e7c1;font-style:normal}h1{font-size:clamp(27px,4vw,44px);letter-spacing:-1.5px;margin:24px 0 4px}h2{font-size:19px;margin:0 0 15px}small,p,th{color:#98afc5}main,aside{display:grid;gap:14px;margin:22px 0;grid-template-columns:repeat(auto-fit,minmax(155px,1fr))}article,section{border:1px solid #263644;background:#111f2b;border-radius:16px;padding:19px;min-width:0}article span{display:block;font-size:29px;font-weight:650}button,input,select{border:1px solid #395268;color:inherit;background:#0b1722;border-radius:9px;padding:11px}button{cursor:pointer;color:#76ebc8}input{max-width:100%}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}td,th{padding:14px 11px;border-bottom:1px solid #263644;font-weight:450}td:first-child,code{font:13px monospace}code{overflow-wrap:anywhere}summary{cursor:pointer}.bad{color:#ffbd81}progress{accent-color:#56dbb8;width:66px}aside{grid-template-columns:1fr 1fr}aside p{border-bottom:1px solid #263644;padding-bottom:8px}#net{overflow-wrap:anywhere}#plot{display:flex;align-items:end;gap:3px;height:43px}i{flex:1;background:#4ccfaf;border-radius:3px}textarea{display:block;width:100%;background:#0a121a;color:#dfeafa;border:1px solid #395268;padding:10px;margin:12px 0} @media(max-width:670px){body{padding:12px}aside{grid-template-columns:1fr}article{padding:12px}main{grid-template-columns:1fr 1fr}}
+</style>
+<header><strong><b>◈ MSL</b> / VALIDATORS</strong><small id=live>Connecting…</small></header>
+<h1>Network overview</h1><small id=net></small><main id=tiles></main>
+<section><nav><h2>Validator directory</h2><input placeholder="Search ID or account" aria-label="Filter directory" id=q><button id=refresh>Refresh</button></nav>
+<div style="overflow:auto"><table><thead><tr><th>Registration</th><th>Status</th><th>Vote rate</th><th>Checks</th><th>Missed in a row</th><th>Earned · MSL</th></tr></thead><tbody id=rows></tbody></table></div><p>Open a registration for its full ID and payout account. Checks count votes for members and signed heartbeats for candidates.</p>
+<details><summary>Submit signed registration or governance vote bundle</summary><p>Generate the signed JSON offline with pulse7 or motion. Only paste the public transaction. Keep operator keys and passwords off this page.</p><textarea rows=4 aria-label="Signed transaction" id=tx></textarea><button id=submit>Submit signed transaction</button> <output id=result></output></details></section>
+<aside><section><h2>Fee allocation · MSL</h2><div id=fees></div></section><section><h2>Network activity</h2><div id=plot></div><small>Block progress per sample · last 40 samples</small><p id=risk></p><div id=events></div></section></aside>
+<footer><small>Mythical System Labs · v7 testnet · Local node telemetry · No real funds</small></footer>
+<script>
+const $=id=>document.getElementById(id),coin=x=>(x/1e8).toFixed(8),add=(el,tag,value)=>{let n=document.createElement(tag);n.textContent=value;el.append(n);return n}
+let data,prior,samples=[],busy=false,last=Date.now()
+function directory(){
+ $('rows').replaceChildren()
+ for(const v of data.rows.filter(v=>(v.Account+v.ID+v.Status).toLowerCase().includes($('q').value.toLowerCase()))){
+ const tr=add($('rows'),'tr',''),d=add(add(tr,'td',''),'details','');add(d,'summary',v.ID.slice(0,12)+'…');add(d,'p',v.ID);add(d,'p',v.Account)
+ add(tr,'td',v.Status).className=['Active','Standby','Next standby'].includes(v.Status)?'':'bad'
+ const cell=add(tr,'td',v.Score<0?'—':v.Score+'% ');if(v.Score>=0){let p=add(cell,'progress','');p.max=100;p.value=v.Score}
+ for(let x of [v.Checks,v.Missed,coin(v.Earned)])add(tr,'td',x)
+ }
+}
+async function load(){
+ if(busy)return;busy=true
+ try{
+ let r=await fetch('/v7/status',{cache:'no-store',signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error()
+ data=await r.json();let g=data.ledger
+ if(prior!==data.height)last=Date.now()
+ samples.push(prior==null?0:Math.max(0,data.height-prior));prior=data.height;samples=samples.slice(-40);$('plot').replaceChildren();for(let x of samples)add($('plot'),'i','').style.height=Math.min(42,3+x*8)+'px'
+ $('live').textContent=(Date.now()-last>20000?'⚠ No new blocks':'● Connected')+' · '+(g.Lab?'Fast lab':'Testnet')
+ $('net').textContent=data.network;$('tiles').replaceChildren()
+ for(let [name,x] of Object.entries({'Block height':data.height,'Active':data.active,'Votes required':data.quorum,'Waiting':data.rows.length-data.active,'Epoch':data.epoch})){let a=add($('tiles'),'article','');add(a,'small',name);add(a,'span',x)}
+ if(!$('rows').querySelector('details[open]'))directory()
+ $('fees').replaceChildren();for(let k of ['Fees','Active','Standby','Development','Security','Reserve','Burned','Pending']){let n=add($('fees'),'div',k);n.className='line';add(n,'b',coin(g[k]))}
+ $('risk').textContent=data.risk.alerts+' local alerts · '+data.risk.limited+' throttled requests'
+ $('events').replaceChildren();for(let e of (g.Events||[]).slice(-5).reverse())add($('events'),'p',e)
+ }catch{$('live').textContent='Offline · last values may be stale'}finally{busy=false}
+}
+$('submit').onclick=async()=>{try{let m=JSON.parse($('tx').value);if(!(m.Pulse||m.Change)||m.Transfer)throw Error();let r=await fetch('/v5/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(m)});if(!r.ok)throw Error();$('result').textContent='Queued. Check directory for confirmation.';$('tx').value=''}catch{$('result').textContent='Submission failed. Check status and signatures.'}}
+$('q').oninput=directory;$('refresh').onclick=load;load();setInterval(load,5000)
+</script></html>

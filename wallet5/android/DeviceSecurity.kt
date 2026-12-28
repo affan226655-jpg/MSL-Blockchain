@@ -1,0 +1,28 @@
+package labs.mythical.msl.wallet5
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.security.spec.ECGenParameterSpec
+import java.security.SecureRandom
+import org.json.JSONArray
+
+object DeviceSecurity {
+ @JvmStatic fun spec(alias:String,box:Boolean):KeyGenParameterSpec =
+  KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_SIGN)
+   .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+   .setAttestationChallenge(SecureRandom().generateSeed(32))
+   .setUserAuthenticationRequired(true)
+   .setUserAuthenticationParameters(0,KeyProperties.AUTH_BIOMETRIC_STRONG)
+   .setInvalidatedByBiometricEnrollment(true)
+   .setDigests(KeyProperties.DIGEST_SHA256).setIsStrongBoxBacked(box).build()
+ @JvmStatic fun review(data:JSONArray):String {
+  require(data.length()==6 || data.length()==8)
+  val offset=if(data.length()==6) 0 else 1
+  val action=if(offset==0) "Send" else data.getString(0)
+  require(action in listOf("Send","MSL6/enroll","MSL6/approve","MSL6/release"))
+  val to=data.getString(offset+2)
+  require(to.matches(Regex("p5[A-Za-z0-9_-]{43}")))
+  val amount=data.getString(offset+3).toBigDecimal().movePointLeft(8)
+  val detail=if(action=="MSL6/enroll") " permanently with "+data.getString(7) else ""
+  return "$action $amount MSL to $to$detail"
+ }
+}
