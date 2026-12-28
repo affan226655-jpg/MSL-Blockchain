@@ -340,3 +340,22 @@ fn split_bounds15() {
     assert_eq!(msl_remainder15(100, 101), 0);
     assert_eq!(msl_remainder15(u64::MAX, 1), 0);
 }
+
+// MSL 22. Values are base units. No floating point in consensus.
+#[no_mangle]
+pub extern "C" fn msl_tier22(amount: u64) -> u32 {
+    match amount {
+        0..=500_000_000 => 0,
+        500_000_001..=2_499_999_999 => 1,
+        2_500_000_000..=10_000_000_000 => 2,
+        10_000_000_001..=99_999_999_999 => 3,
+        _ => 4,
+    }
+}
+#[cfg(test)]
+#[test]
+fn tiers22() {
+    assert_eq!(msl_tier22(2_499_999_999), 1);
+    assert_eq!(msl_tier22(2_500_000_000), 2);
+    assert_eq!(msl_tier22(100_000_000_000), 4);
+}

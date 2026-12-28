@@ -36,6 +36,7 @@ func (c Change5) message(net string) []byte {
 }
 
 type Item5 struct {
+	P2P                          *Action22 `json:",omitempty"`
 	Pay                          *Action15 `json:",omitempty"`
 	Certificate                  *Cert11   `json:",omitempty"`
 	Budget                       *Plan8
@@ -47,8 +48,9 @@ type Item5 struct {
 }
 type Payment5 = light6.Payment
 type Snapshot5 struct {
-	Pay       *Book15 `json:",omitempty"`
-	Plan      *Plan11 `json:",omitempty"`
+	People    *People22 `json:",omitempty"`
+	Pay       *Book15   `json:",omitempty"`
+	Plan      *Plan11   `json:",omitempty"`
 	Eco       Economy8
 	Reg       Registry7
 	Network   string
@@ -101,6 +103,10 @@ func (s Snapshot5) apply(raw []byte, h int64) (Snapshot5, *ab.ValidatorUpdate, e
 	return s.applyBody11(m, h)
 }
 func (s Snapshot5) applyBody11(m Item5, h int64) (Snapshot5, *ab.ValidatorUpdate, error) {
+	if m.P2P != nil {
+		v, e := s.apply22(m, h)
+		return v, nil, e
+	}
 	if m.Pay != nil {
 		next, err := s.pay15(m, h)
 		return next, nil, err
@@ -122,7 +128,7 @@ func (s Snapshot5) applyBody11(m Item5, h int64) (Snapshot5, *ab.ValidatorUpdate
 	}
 	if m.Transfer != nil {
 		t := *m.Transfer
-		if t.From == governanceAddress || t.Fee != s.Ledger.Fee {
+		if s.managed22(t.From) || t.From == governanceAddress || t.Fee != s.Ledger.Fee {
 			return s, nil, denied
 		}
 		next, _, e := execute(s.Network, s.Ledger, []Transfer{t})
@@ -307,6 +313,7 @@ func (a *App5) FinalizeBlock(_ context.Context, r *ab.RequestFinalizeBlock) (*ab
 		}
 		out.TxResults = append(out.TxResults, v)
 	}
+	s.tick22(r.Height)
 	s.close211(r.Height, a.records211)
 	s.pay8(a.state, r)
 	s.advance11(a.state, r.Height)
@@ -371,6 +378,9 @@ func (a *App5) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == "POST" && r.URL.Path == "/v12/delta" {
 		a.delta12(w, r)
+		return
+	}
+	if a.http22(w, r) {
 		return
 	}
 	if a.gateway16(w, r) {

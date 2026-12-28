@@ -1,4 +1,6 @@
-# Mythical System Labs · MSL Pay 21.1 sandbox
+# Mythical System Labs · MSL Pay 22 sandbox
+
+[Person-to-person payments 22.0–22.9](P2P22.md) adds direct transfers, MSL IDs, escrow, scheduled transfers and delayed wallet recovery. This is a coordinated software upgrade. The original signers remain offline.
 
 [21.1 upgrade and recovery guide](STABILITY211.md) covers lossless payment proofs, readiness checks, rolling order history and persistent webhook retries.
 

@@ -5,7 +5,52 @@
 <section id="home">
 <div class="card"><small>Available balance</small><h1><span id="balance">—</span> <i>MSL</i></h1><p id="tag">Offline</p><button id="copy">Copy address</button></div>
 <div class="grid"><button id="send">↗ Send</button><button id="receive">↙ Receive</button><button id="refresh">↻ Sync</button></div>
-<div class="top"><h3>Activity</h3><button id="backup">Backup</button></div><button id="receipt">Copy verified proof</button><button id="approve">Approve another wallet</button><button hidden id="attest">Copy Android key evidence</button><div id="history"></div></section>
+<button class="primary" id="p2p22">MSL Pay · Direct payments</button><div class="top"><h3>Activity</h3><button id="backup">Backup</button></div><button id="receipt">Copy verified proof</button><button id="approve">Approve another wallet</button><button hidden id="attest">Copy Android key evidence</button><div id="history"></div></section>
+<section hidden id="personal22">
+<small>MSL PAY    /    PERSON TO PERSON</small>
+<h2>Direct payments</h2>
+<label>MSL account<input id="owner22" placeholder="Original p5 address"></label>
+<button id="refresh22">Verify account &amp; requests</button>
+<div id="profile22" class="entry"></div>
+<canvas id="qr22" hidden></canvas>
+<label>Action<select id="kind22">
+<option value="pay">Send MSL</option><option value="register">Register an MSL ID</option>
+<option value="request">Create a single-use request</option><option value="invoice">Pay a request</option>
+<option value="hold">Protected payment</option><option value="accept">Accept a protected payment</option>
+<option value="release">Release escrow</option><option value="schedule">Schedule or repeat</option>
+<option value="cancel">Cancel a request, notice or schedule</option>
+<option value="india-uae">India → UAE · simulation</option><option value="notice">Large payment notice</option>
+<option value="enroll">Add guardian and backup</option><option value="freeze">Freeze account</option>
+<option value="unfreeze">Unfreeze account</option><option value="recover">Start device recovery</option>
+<option value="abort">Cancel recovery</option><option value="rotate">Activate new device</option></select></label>
+<p id="help22"></p>
+<label>Recipient or ID<input id="to22" placeholder="rahul@msl, wallet number or p5 address" autocapitalize="none"></label>
+<label>Amount in test MSL<input inputmode="decimal" id="value22" placeholder="0.00"></label>
+<label>Reference number<input id="ref22" inputmode="numeric"></label>
+<label>Local date and time<input id="at22" type="datetime-local"></label>
+<label>Number of payments<input id="count22" value="1" type="number" min="1" max="120"></label>
+<label>Repeat every (minutes)<input id="every22" value="1440" type="number" min="1"></label>
+<label>Guardian address<input id="guard22"></label><label>Offline recovery address<input id="backup22"></label>
+<label>Scan request QR image<input type="file" accept="image/*" id="scan22"></label>
+<button class="primary" id="review22">Review details</button>
+<pre id="summary22">Verify the full address before approving.</pre>
+<label>Confirm last 6 characters of destination<input autocomplete="off" id="confirm22"></label>
+<label>Wallet password · device accounts use biometrics<input id="pw22" type="password" autocomplete="off"></label>
+<label>Local payment PIN · required above 5 MSL<input type="password" inputmode="numeric" id="pin22" autocomplete="off"></label>
+<details><summary>Set a separate payment PIN</summary><p>Choose 8–12 digits. This check applies only to Direct payments on this installation.</p>
+<label>Repeat PIN<input type="password" id="again22" autocomplete="off"></label><button id="setpin22">Set PIN</button></details>
+<button id="sign22">Sign review</button> <button id="submit22">Submit signed action</button>
+<details><summary>Share approvals between devices</summary>
+<p>Share only this signed packet. Each signer must load and review it independently. Do not enter any recovery secrets.</p>
+<textarea id="packet22"></textarea><button id="load22">Review pasted packet</button> <button id="copy22">Copy packet</button></details>
+<details><summary>Private contacts &amp; notes</summary>
+<p>Encrypted locally with a separate passphrase. One entry per exact p5 address. Saving replaces its previous entry.</p>
+<label>Contact address<input id="privateId22"></label>
+<label>Nickname and private note<input maxlength="240" id="local22"></label>
+<label>Private notebook passphrase<input type="password" id="secret22"></label>
+<button id="migrate22">Move legacy contacts to this encrypted notebook</button><button id="save22">Encrypt and save</button> <button id="read22">Unlock entry</button>
+<label><input type="checkbox" id="block22"> Block requests from addresses outside my private contacts</label>
+</details></section>
 <section hidden id="create"><h2>Your accounts</h2><p>Test coins only. Each portable account has a separate encrypted backup. Save it and your password separately before receiving funds.</p>
 <label>Account name<input id="label" maxlength="26" placeholder="Daily wallet"></label>
 <label>Password · 12+ characters<input type="password" autocomplete="new-password" id="pw"></label>

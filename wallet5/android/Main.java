@@ -99,7 +99,7 @@ public class Main extends Activity {
  JSONArray chain=new JSONArray();
  for(java.security.cert.Certificate c:ks.getCertificateChain(alias))chain.put(Base64.encodeToString(c.getEncoded(),Base64.NO_WRAP));
  reply(true,chain.toString());return;}
- if(!op.equals("sign")||msg.length()>360)throw new Exception();
+ if(!op.equals("sign")||msg.length()>768)throw new Exception();
  JSONArray data=new JSONArray(msg);
  String prompt=DeviceSecurity.review(data);
  Signature s=Signature.getInstance("SHA256withECDSA");s.initSign(key);

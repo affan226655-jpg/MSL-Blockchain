@@ -69,10 +69,20 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
                     guard SecItemAdd(attributes as CFDictionary,nil) == errSecSuccess else { throw BridgeError.unavailable }
                     self?.respond(true,k.publicKey.x963Representation.base64EncodedString())
                 } else {
-                    guard op == "sign", let f = try JSONSerialization.jsonObject(with:Data(msg.utf8)) as? [Any], f.count == 6 || f.count == 8, let recipient = f[f.count == 6 ? 2 : 3] as? String, let amount = f[f.count == 6 ? 3 : 4] as? String, recipient.hasPrefix("p5") else { throw BridgeError.unavailable }
-                    let action = f.count == 6 ? "Send" : (f.first as? String ?? "")
-                    guard ["Send","MSL6/enroll","MSL6/release","MSL6/approve"].contains(action) else { throw BridgeError.unavailable }
-                    ctx.localizedReason = action + " " + amount + " base units to " + recipient + (action == "MSL6/enroll" ? " with " + (f[7] as? String ?? "") : "")
+                    guard op == "sign", msg.utf8.count <= 768, let f = try JSONSerialization.jsonObject(with:Data(msg.utf8)) as? [Any] else { throw BridgeError.unavailable }
+                    if f.count == 16 {
+                        guard f[0] as? String == "MSL22", let action = f[2] as? String,
+                              ["pay","notice","register","request","invoice","schedule","cancel","accept","hold","release","india-uae","freeze","unfreeze","enroll","recover","abort","rotate"].contains(action),
+                              let dest = f[4] as? String, dest.hasPrefix("p5"), dest.count == 45,
+                              let amount = f[5] as? String, let fee = f[6] as? String else { throw BridgeError.unavailable }
+                        let detail = action == "enroll" ? " Guardian \(f[10]) Backup \(f[11])" : (action == "schedule" ? " Count \(f[15]) every \(f[14])s" : "")
+                        ctx.localizedReason = "\(action) \(amount) base units to \(dest), fee \(fee) units\(detail)"
+                    } else {
+                        guard f.count == 6 || f.count == 8, let recipient = f[f.count == 6 ? 2 : 3] as? String, let amount = f[f.count == 6 ? 3 : 4] as? String, recipient.hasPrefix("p5") else { throw BridgeError.unavailable }
+                        let action = f.count == 6 ? "Send" : (f.first as? String ?? "")
+                        guard ["Send","MSL6/enroll","MSL6/release","MSL6/approve"].contains(action) else { throw BridgeError.unavailable }
+                        ctx.localizedReason = action + " " + amount + " base units to " + recipient + (action == "MSL6/enroll" ? " with " + (f[7] as? String ?? "") : "")
+                    }
                     let q: [String:Any] = [kSecClass as String:kSecClassGenericPassword,kSecAttrAccount as String:label,kSecReturnData as String:true]
                     var result: CFTypeRef?
                     guard SecItemCopyMatching(q as CFDictionary,&result) == errSecSuccess, let blob = result as? Data else { throw BridgeError.unavailable }

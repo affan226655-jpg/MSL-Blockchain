@@ -27,6 +27,16 @@ func commitment(s Snapshot5) (light6.Meta, *light6.Tree) {
 		}
 		t.Buckets[i][id] = light6.Row{Limit: s.Limits[id], Balance: a.Balance, Nonce: *a.Nonce}
 	}
+	if s.People != nil {
+		for id, p := range s.People.Profiles {
+			bucket := t.Buckets[light6.Index(id)]
+			if _, ok := bucket[id]; ok {
+				row := bucket[id]
+				row.Person = enc(p)
+				bucket[id] = row
+			}
+		}
+	}
 	for i := len(s.History) - 1; i >= 0; i-- {
 		v := s.History[i]
 		for _, id := range []string{v.From, v.To} {

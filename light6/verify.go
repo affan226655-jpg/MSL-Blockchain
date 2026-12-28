@@ -22,6 +22,7 @@ type Limit struct {
 	Pending, Guardian string
 }
 type Row struct {
+	Person  json.RawMessage `json:",omitempty"`
 	Limit   Limit
 	Balance string
 	Nonce   uint64
@@ -140,5 +141,5 @@ func (p Proof) Verify(net, pin, id string, minHeight int64, now time.Time) (out 
 	if a.History == nil {
 		a.History = []Payment{}
 	}
-	return json.Marshal(map[string]any{"limit": a.Limit, "day": p.Meta.Day, "balance": a.Balance, "nonce": a.Nonce, "fee": p.Meta.Fee, "history": a.History, "net": net, "height": p.Meta.Height, "validators": len(p.Keys), "epoch": p.Meta.Epoch, "root": hex.EncodeToString(signed.AppHash)})
+	return json.Marshal(map[string]any{"person": a.Person, "limit": a.Limit, "day": p.Meta.Day, "balance": a.Balance, "nonce": a.Nonce, "fee": p.Meta.Fee, "history": a.History, "net": net, "height": p.Meta.Height, "validators": len(p.Keys), "epoch": p.Meta.Epoch, "root": hex.EncodeToString(signed.AppHash)})
 }

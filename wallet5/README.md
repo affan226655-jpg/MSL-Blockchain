@@ -1,4 +1,6 @@
-# MSL Wallet 6.0 · Test coins only
+# MSL Wallet · Test coins only
+
+Read [Direct payments v22](../P2P22.md) before enrolling recovery. The legacy account instructions below apply to the older Send flow. Rebuild proof.wasm with the node release.
 
 Portable accounts use local P-256 keys in a password-encrypted PKCS#8 backup. The encryption uses AES-GCM and PBKDF2-SHA256 with 600,000 iterations. Passwords are never sent to a node. Use unique high-entropy passwords. Keep the encrypted backup and password separately. Test recovery on a second installation before relying on it. Backup is per account. Clearing storage or uninstalling can permanently lose accounts. No password reset service exists.
 

@@ -15,6 +15,7 @@ function callDevice(op,key,msg=''){
 window.deviceResult=(ok,s)=>{const w=waiting;waiting=null;if(w)ok?w.resolve(s):w.reject(Error(s))};
 function note(text='',bad=false){$('status').textContent=text;$('status').className=bad?'bad':''}
 function page(id){
+ for(const k of ['pin22','again22','secret22','pw22','local22','packet22','confirm22'])$(k).value='';
  for(const e of document.querySelectorAll('section'))e.hidden=e.id!==id;
  for(const k of ['pw','again','password','restore','backuptext','cpw','reply','answer','check'])$(k).value='';
  if(id!=='confirm')draft=null;
@@ -132,7 +133,7 @@ hook('attest',async()=>{if(!current.device)throw Error('Choose an Android device
 async function sync(){
  let a=current,s=await state(a);if(a!==current)return;
  $('balance').textContent=format(s.balance);$('tag').textContent='Verified block '+s.height+' · '+s.validators+' validators · '+a.address.slice(-8);
- if(s.limit.Unlock)note('Payment notice active. Re-enter the same transfer at block '+s.limit.Unlock+'.');const el=$('history');el.replaceChildren();
+ if(s.person?.Frozen)note('Wallet frozen. Review the recovery status under Direct payments.',true);else if(s.limit.Unlock)note('Payment notice active. Re-enter the same transfer at block '+s.limit.Unlock+'.');const el=$('history');el.replaceChildren();
  for(const t of s.history){
  const row=document.createElement('details'),title=document.createElement('summary'),sub=document.createElement('small'),out=t.From===a.address;
  title.textContent=(out?'Sent −':'Received +')+format(t.Amount)+' MSL';
@@ -231,3 +232,187 @@ hook('saveContact',()=>{
  localStorage[contactKey13()]=JSON.stringify([...rows,{name,address}])
  loadContacts();note('Contact saved locally. Verify the full address before signing.')
 })
+
+// Signed P5 packets. All signers reconstruct the exact transfer locally.
+{
+const ops={
+ pay:'Instant transfer. For 25 MSL or more, create a notice first and enter its reference.',
+ register:'Choose a public ID like rahul@msl. Registration proves control of the address, not personal identity.',
+ request:'Set the expiry. Use your own address for an open request, or specify the payer. Below 25 MSL.',
+ invoice:'Scan a request or enter its owner, amount and reference. Check the recipient separately.',
+ hold:'Funds remain locked until acceptance and release. The selected time is the automatic return deadline.',
+ accept:'Enter the original sender and their hold reference. Only accept a hold you recognize.',
+ release:'Enter the recipient, original amount and hold reference. This settles the payment.',
+ schedule:'First payment at the chosen time. Each payment is below 25 MSL. A fee change or missed authorization stops the plan.',
+ cancel:'Use the reference of your request, scheduled payment or large transfer notice.',
+ 'india-uae':'Simulation only. Test MSL transfers on-chain. No INR or AED moves.',
+ notice:'25–100 MSL requires a guardian and 30 blocks. Above 100 requires all three keys and an hour. From 1,000 MSL the wait is 24 hours.',
+ enroll:'All three keys must sign. Use independent devices. Legacy transfers and merchant debits will be disabled on this account.',
+ freeze:'Any enrolled factor can freeze this account.',unfreeze:'Two enrolled signatures are required.',
+ recover:'Enter the replacement device address. Two existing factors and the new key must sign. Recovery freezes the account for at least 48 hours.',
+ abort:'Two existing factors must sign. The account remains frozen.',
+ rotate:'Sign with the new key after 48 hours. Withdrawals remain locked for another 24 hours. The account address stays the same.'
+}
+let draft22
+async function pinCheck22(set=false){
+ const storage=vault('pin'),pin=value('pin22');$('pin22').value=''
+ if(set){
+ if(localStorage[storage])throw Error('PIN already set here.')
+ if(!/^\d{8,12}$/.test(pin)||pin!==value('again22'))throw Error('Match both PINs using 8 to 12 digits.')
+ $('again22').value=''
+ const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12))
+ const box=await sub.encrypt({name:'AES-GCM',iv,additionalData:utf(storage)},await derive(pin,salt),utf('MSL22'))
+ localStorage[storage]=JSON.stringify([base(salt),base(iv),base(box)]);note('Local PIN set.');return
+ }
+ if(!localStorage[storage])throw Error('Set a separate local payment PIN first.')
+ const [salt,iv,box]=JSON.parse(localStorage[storage])
+ try{await sub.decrypt({name:'AES-GCM',iv:bin(iv),additionalData:utf(storage)},await derive(pin,bin(salt)),bin(box))}catch{throw Error('Payment PIN rejected.')}
+}
+hook('setpin22',()=>pinCheck22(true))
+const address=x=>/^p5[\w-]{43}$/.test(x),clock=()=>Math.floor(Date.now()/1000)
+const id=x=>value(x+'22').trim()
+const vault=x=>'p2p22:'+localStorage.network+':'+current.address+':'+x
+const allowKey=()=>vault('block')
+function reset(){draft22=null;$('summary22').textContent='Review before signing.';$('confirm22').value='';$('pw22').value=''}
+function fields(){
+ const k=id('kind');reset();$('help22').textContent=ops[k]
+ for(const [f,show] of Object.entries({to:!['freeze','unfreeze','enroll','abort','cancel'].includes(k),value:['pay','notice','request','hold','invoice','release','schedule','india-uae'].includes(k),ref:['pay','hold','release','accept','invoice','cancel'].includes(k),at:['hold','request','schedule'].includes(k),count:k==='schedule',every:k==='schedule',guard:k==='enroll',backup:k==='enroll'}))$(f+'22').parentElement.hidden=!show
+}
+$('kind22').onchange=fields
+for(const f of ['owner','to','value','ref','at','every','count','guard','backup','packet'])$(f+'22').oninput=reset
+hook('p2p22',()=>{
+ page('personal22');$('owner22').value=current.address;$('kind22').value='pay';$('qr22').hidden=true
+ for(const f of ['to','value','ref','guard','backup','at','privateId'])$(f+'22').value=''
+ $('profile22').replaceChildren();$('block22').checked=localStorage[allowKey()]==='yes';fields()
+})
+$('block22').onchange=()=>{localStorage[allowKey()]=$('block22').checked?'yes':'no';reset()}
+async function notebook(save){
+ const key=id('privateId'),pass=value('secret22');$('secret22').value=''
+ if(!address(key)||pass.length<12)throw Error('Use a p5 address and at least 12 characters.')
+ const label=vault(key),salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12))
+ if(save){
+ const box=await sub.encrypt({name:'AES-GCM',additionalData:utf(label),iv},await derive(pass,salt),utf(id('local')))
+ localStorage[label]=JSON.stringify([base(salt),base(iv),base(box)]);$('local22').value='';note('Encrypted locally.')
+ }else{
+ const [s,i,b]=JSON.parse(localStorage[label]||'[]')
+ $('local22').value=new TextDecoder().decode(await sub.decrypt({name:'AES-GCM',iv:bin(i),additionalData:utf(label)},await derive(pass,bin(s)),bin(b)))
+ }
+}
+hook('migrate22',async()=>{
+ const pass=value('secret22'),owner=current,scope=contactKey13(),rows=contacts13()
+ $('secret22').value=''
+ if(pass.length<12||!rows.length)throw Error('A notebook passphrase and existing contacts are required.')
+ const pending=[]
+ for(const row of rows){
+ const label=vault(row.address)
+ if(localStorage[label]||!address(row.address))throw Error('Resolve duplicate or invalid addresses first.')
+ const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12))
+ const data=await sub.encrypt({name:'AES-GCM',iv,additionalData:utf(label)},await derive(pass,salt),utf(row.name))
+ pending.push([label,JSON.stringify([base(salt),base(iv),base(data)])])
+ }
+ if(current!==owner||scope!==contactKey13()||JSON.stringify(rows)!==JSON.stringify(contacts13()))throw Error('Contacts changed. Try again.')
+ for(const [k,v] of pending)localStorage[k]=v
+ localStorage.removeItem(scope);loadContacts();note('Legacy contacts moved to encrypted storage.')
+})
+hook('save22',()=>notebook(true));hook('read22',()=>notebook(false))
+async function query(path){
+ const r=await fetch(localStorage.host+'/v22/'+path,{credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(9000)})
+ if(!r.ok)throw Error('Network lookup failed. Check account and node.')
+ return r.json()
+}
+hook('refresh22',async()=>{
+ const owner=id('owner'),s=await state({address:owner}),p=s.person,el=$('profile22')
+ $('qr22').hidden=true;el.replaceChildren()
+ el.textContent='Verified block '+s.height+' · '+format(s.balance)+' MSL\n'+(p?.Name||'Unregistered')+' '+(p?.Number||'')+(p?.Frozen?' · FROZEN':'')+(p?.Next?'\nRecovery to '+p.Next+' after '+new Date(p.RecoverAt*1000).toLocaleString():'')+(p?.HoldUntil>clock()?'\nWithdrawals locked until '+new Date(p.HoldUntil*1000).toLocaleString():'')
+ for(const [ref,j] of Object.entries(p?.Jobs||{})){
+ const row=document.createElement('p')
+ row.textContent='#'+ref+' · '+j.Kind+' · '+j.Status+' · '+format(j.Amount)+' MSL · '+j.To+(j.Height?' · block '+j.Height:'')+(j.At?' · '+new Date(j.At*1000).toLocaleString():'')+(j.Until?' · expires '+new Date(j.Until*1000).toLocaleString():'')+(j.Left?' · '+j.Left+' left':'')
+ if(j.Kind==='request'){
+ const b=document.createElement('button');b.textContent='Show request QR'
+ b.onclick=async()=>{await MSLqr.toCanvas($('qr22'),['msl22',s.net,owner,ref,j.Amount,j.Until].join(':'),{width:360,margin:4});$('qr22').hidden=false}
+ row.append(b)
+ }
+ el.append(row)
+ }
+})
+$('scan22').onchange=async()=>{
+ try{
+ const f=$('scan22').files[0];if(!f||f.size>10000000)throw Error('Choose a smaller image.')
+ const im=new Image();im.src=URL.createObjectURL(f);try{await im.decode()}finally{URL.revokeObjectURL(im.src)}
+ const cv=document.createElement('canvas'),n=Math.min(1,1000/Math.max(im.width,im.height));cv.width=im.width*n;cv.height=im.height*n
+ const ctx=cv.getContext('2d');ctx.drawImage(im,0,0,cv.width,cv.height)
+ const parts=scanMSL(ctx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height)?.data.split(':')||[]
+ const [tag,net,dest,ref,v,end]=parts
+ if(parts.length!==6||tag!=='msl22'||net!==localStorage.network||!address(dest)||!/^\d+$/.test(v)||Number(end)<=clock())throw Error('Wrong network or expired request.')
+ $('kind22').value='invoice';fields();$('to22').value=dest;$('ref22').value=ref;$('value22').value=format(v);await prepare()
+ }catch(e){note(e.message,true)}
+}
+async function prepare(){
+ const k=id('kind'),from=id('owner'),v=$('value22').parentElement.hidden?'0':String(parseAmount(id('value'))),raw=id('to')
+ if(!address(from))throw Error('Check the account address.')
+ const s=await state({address:from})
+ let to=$('to22').parentElement.hidden||k==='register'?from:raw,name=k==='register'?raw:''
+ if(!address(to)){if(!/^([a-z][a-z0-9_]{3,23}@msl|[0-9]{9})$/.test(to))throw Error('Enter an MSL ID, wallet number or address.');name=to;to=(await query('resolve?id='+encodeURIComponent(name))).address}
+ const num=f=>$(f+'22').parentElement.hidden?0:Number(id(f))
+ const parts=['MSL22',s.net,k,from,to,v,s.fee,s.nonce,name,$('ref22').parentElement.hidden?'':id('ref'),k==='enroll'?id('guard'):'',k==='enroll'?id('backup'):'',clock()+900,$('at22').parentElement.hidden?0:Math.floor(Date.parse(id('at'))/1000),num('every')*60,num('count')]
+ await review({parts,votes:[]})
+}
+async function review(packet){
+ reset()
+ const {parts,votes}=packet
+ const [tag,net,k,from,to,v,fee,n,name,ref,g,b,expiry,at,every,count]=parts
+ if(parts.length!==16||tag!=='MSL22'||!Object.hasOwn(ops,k)||net!==localStorage.network||![from,to].every(address)||![v,fee].every(x=>typeof x==='string'&&/^\d{1,14}$/.test(x))||![n,expiry,at,every,count].every(x=>Number.isSafeInteger(x)&&x>=0)||expiry<=clock()||![name,ref,g,b].every(x=>typeof x==='string'&&/^[a-zA-Z0-9_@-]{0,45}$/.test(x))||!Array.isArray(votes)||votes.length>3)throw Error('Invalid or expired approval.')
+ const s=await state({address:from})
+ if(n!==s.nonce||fee!==s.fee)throw Error('Stale fee or nonce. Start a new review.')
+ if(name&&k!=='register'||k==='invoice'){
+ if(k==='invoice'&&localStorage[allowKey()]==='yes'&&!localStorage[vault(to)])throw Error('Requests from unknown contacts are blocked.')
+ const p=(await state({address:to})).person
+ if(name&&(!p||![p.Name,p.Number].includes(name)))throw Error('Alias proof mismatch.')
+ const j=p?.Jobs?.[ref]
+ if(k==='invoice'&&(!j||j.Kind!=='request'||String(j.Amount)!==v||j.Until<=clock()||![from,to].includes(j.To)))throw Error('Unverified, expired or paid request.')
+ }
+ let risk='',score=-1
+ if(['pay','hold','schedule','invoice','india-uae'].includes(k)){
+ const r=await query('risk?id='+from+'&to='+to)
+ score=r.score
+ if(r.score>=90)throw Error('High risk. Payment paused for review.')
+ risk='Model estimate · '+(r.score<0?'insufficient history':r.score+'/100')+' · advisory'
+ if(score>=25)risk+=' · confirm independently'
+ if(score>=50)risk+=' · guardian required'
+ if(score>=70)risk+=' · 60 second wallet hold'
+ }
+ if(k==='india-uae'){
+ const gross=BigInt(v)/10000n
+ if(BigInt(v)%10000n||gross<10000n||gross>240000n)throw Error('Use 1–24 MSL in 0.0001 steps.')
+ risk+='\nSimulation · INR '+Number(gross)/100+' → AED '+Number((gross-(gross+99n)/100n)/25n)/100
+ }
+ const msg=JSON.stringify(parts)
+ for(const x of votes)if(!await sub.verify(signAlg,await sub.importKey('raw',bin(x.Key),ec,false,['verify']),bin(x.Signature),utf(msg)))throw Error('Invalid approval.')
+ $('summary22').textContent=[k.toUpperCase(),ops[k],'Network '+net,'Account '+from,'Destination '+to,name&&'ID '+name,format(v)+' MSL · fee '+format(fee)+' MSL',ref&&'Reference '+ref,g&&'Guardian '+g,b&&'Backup '+b,at&&'Time '+new Date(at*1000).toLocaleString(),count&&count+' payment(s) every '+every/60+' min',risk,'Expires '+new Date(expiry*1000).toLocaleString(),votes.length+' signature(s) collected'].filter(Boolean).join('\n')
+ draft22={parts,msg,votes,s,score,a:current,host:localStorage.host,pin:localStorage.pin,reviewed:Date.now()}
+}
+hook('review22',prepare);hook('load22',()=>review(JSON.parse(id('packet'))));hook('copy22',()=>copy(id('packet')))
+async function check(d){
+ if(!d||d!==draft22||d.a!==current||d.host!==localStorage.host||d.pin!==localStorage.pin||d.parts[1]!==localStorage.network||clock()>=d.parts[12]||Date.now()-d.reviewed>120000||id('confirm')!==d.parts[4].slice(-6))throw Error('Review and confirm the destination again.')
+ const fresh=await state({address:d.parts[3]})
+ if(d!==draft22||d.a!==current||fresh.nonce!==d.s.nonce||fresh.fee!==d.s.fee||JSON.stringify(fresh.person)!==JSON.stringify(d.s.person))throw Error('Account state changed. Review again.')
+}
+hook('sign22',async()=>{
+ const d=draft22,pw=value('pw22');$('pw22').value='';await check(d)
+ if(BigInt(d.parts[5])>500000000n||d.score>=25)await pinCheck22()
+ if(d.votes.length>=3||d.votes.some(x=>x.Key===d.a.pub))throw Error('Already signed or packet full.')
+ const sig=await sign6(d.a,pw,d.msg)
+ await check(d)
+ if(!await sub.verify(signAlg,await sub.importKey('raw',bin(d.a.pub),ec,false,['verify']),sig,utf(d.msg)))throw Error('Signature mismatch.')
+ d.votes.push({Key:d.a.pub,Signature:base(sig)});$('packet22').value=JSON.stringify({parts:d.parts,votes:d.votes});note('Signed locally. Share for additional approvals or submit.')
+})
+hook('submit22',async()=>{
+ const d=draft22;await check(d)
+ if(d.score>=70&&Date.now()-d.reviewed<60000)throw Error('Wait 60 seconds before submitting.')
+ if(d.score>=50&&(!d.s.person?.Guardian||!(await Promise.all(d.votes.map(v=>addressOf(bin(v.Key))))).includes(d.s.person.Guardian)))throw Error('Guardian approval required for elevated risk.')
+ const [first,...Votes]=d.votes;if(!first)throw Error('Sign before submitting.')
+ const [,,Kind,from,to,value,fee,nonce,Name,Ref,Guardian,Backup,Expiry,At,Every,Count]=d.parts
+ const result=await api('submit',{P2P:{Kind,Name,Ref,Guardian,Backup,Expiry,At,Every,Count,Votes},Transfer:{from,to,value,fee,nonce,Ed:first.Key,signature:hex(bin(first.Signature))}})
+ reset();$('packet22').value='';note('Queued. Verify the new state before fulfillment. '+result.queued)
+})
+}

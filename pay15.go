@@ -55,7 +55,7 @@ type Book15 struct {
 
 func (m Item5) lanes15(n int) []int {
 	// Every committee signs multi-account operations, including implicit refund destinations.
-	if m.Pay != nil {
+	if m.Pay != nil || m.P2P != nil {
 		ids := make([]int, n)
 		for i := range ids {
 			ids[i] = i
@@ -97,7 +97,7 @@ func (s Snapshot5) pay15(m Item5, h int64) (Snapshot5, error) {
 	merchant, actor := x.Merchant, t.From
 	ac := account(s.Ledger, actor)
 	fee, ok := money(t.Fee)
-	if !ok || fee < 100 || fee > 100000 || t.Fee != s.Ledger.Fee || len(actor) != 45 || actor == governanceAddress || t.To != merchant || t.Value != fmt.Sprint(x.Amount) || t.Nonce == nil || ac.Nonce == nil || *t.Nonce != *ac.Nonce || *t.Nonce >= maxNonce || x.Amount >= large6 || len(x.Split) > 8 {
+	if s.managed22(actor) || !ok || fee < 100 || fee > 100000 || t.Fee != s.Ledger.Fee || len(actor) != 45 || actor == governanceAddress || t.To != merchant || t.Value != fmt.Sprint(x.Amount) || t.Nonce == nil || ac.Nonce == nil || *t.Nonce != *ac.Nonce || *t.Nonce >= maxNonce || x.Amount >= large6 || len(x.Split) > 8 {
 		return old, denied
 	}
 	if _, ok := public(actor); !ok || !hybridOK(a.domain(s.Network), t) {
@@ -119,7 +119,7 @@ func (s Snapshot5) pay15(m Item5, h int64) (Snapshot5, error) {
 	}
 	debit := func(id string, v uint64) bool {
 		l := s.Limits[id]
-		if l.Guardian != "" || l.Pending != "" || v >= large6 {
+		if s.managed22(id) || l.Guardian != "" || l.Pending != "" || v >= large6 {
 			return false
 		}
 		c := account(s.Ledger, id)

@@ -12,12 +12,12 @@ func (s Snapshot5) batch6(raw [][]byte, h int64) (Snapshot5, int) {
 	var batch []Transfer
 	for _, b := range raw[:min(32, len(raw))] {
 		var m Item5
-		if len(b) > 256000 || json.Unmarshal(b, &m) != nil || m.Pay != nil || !s.check11(m) || m.Budget != nil || m.Pulse != nil || m.Change != nil || m.Transfer == nil {
+		if len(b) > 256000 || json.Unmarshal(b, &m) != nil || m.P2P != nil || m.Pay != nil || !s.check11(m) || m.Budget != nil || m.Pulse != nil || m.Change != nil || m.Transfer == nil {
 			break
 		}
 		t := *m.Transfer
 		v, ok := money(t.Value)
-		if !ok || t.From == governanceAddress || seen[t.From] || seen[t.To] || t.Fee != s.Ledger.Fee || v >= large6 || s.Limits[t.From].Guardian != "" || m.Enroll != "" {
+		if !ok || s.managed22(t.From) || t.From == governanceAddress || seen[t.From] || seen[t.To] || t.Fee != s.Ledger.Fee || v >= large6 || s.Limits[t.From].Guardian != "" || m.Enroll != "" {
 			break
 		}
 		seen[t.From] = true
