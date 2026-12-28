@@ -238,7 +238,15 @@ func pull12(dir string, c config12) error {
 		return e
 	}
 	base := generation12{old.State.Height, root11(old.State)}
-	client := http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return denied }}
+	client := &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return denied }}
+	if creds := os.Getenv("MSL14_PEER_TLS"); creds != "" {
+		var err error
+		client, err = privateClient14(creds, 15*time.Second)
+		if err != nil {
+			return err
+		}
+		defer client.CloseIdleConnections()
+	}
 	sources := append([]source12(nil), c.Sources...)
 	sort.SliceStable(sources, func(i, j int) bool { return sources[i].Region == c.Region && sources[j].Region != c.Region })
 	idle := false

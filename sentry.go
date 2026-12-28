@@ -197,13 +197,3 @@ func (g *Guard) transfer(t Transfer) {
 		g.log.record("Four senders to one address in one minute • review", -1)
 	}
 }
-
-func (g *Guard) flagRejected(raw []byte) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	w := &g.windows[6]
-	w.Invalid++
-	if w.Invalid == 5 {
-		g.log.record("Repeated invalid submissions", -1)
-	}
-}

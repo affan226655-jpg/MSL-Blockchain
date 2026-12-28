@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -16,7 +17,10 @@ type Window struct {
 	Since                          time.Time
 	Requests, Invalid, Cost, Score int
 }
+
+// Public requests use per-source traffic14 state. Fixed slots are reserved for authenticated legacy peers.
 type Guard struct {
+	traffic                   traffic14
 	log                       AuditLog
 	hold                      [7]time.Time
 	epoch                     time.Time
@@ -66,7 +70,7 @@ type watched struct {
 }
 
 func (w *watched) WriteHeader(code int) {
-	w.bad = code >= 400 && code != 409 && code != 503
+	w.bad = w.bad || (code >= 400 && code < 500 && code != 409 && code != 429)
 	w.ResponseWriter.WriteHeader(code)
 }
 func (g *Guard) wrap(h http.Handler, keys [][]byte) http.Handler {
@@ -92,7 +96,9 @@ func (g *Guard) wrap(h http.Handler, keys [][]byte) http.Handler {
 		}
 		weight := 1
 		switch r.URL.Path {
-		case "/round", "/sign":
+		case "/v12/delta":
+			weight = 20
+		case "/v11/prepare", "/round", "/sign":
 			weight = 8
 		case "/v5/submit", "/v6/proof", "/tx", "/submit", "/v1/simulate":
 			weight = 5
@@ -100,6 +106,38 @@ func (g *Guard) wrap(h http.Handler, keys [][]byte) http.Handler {
 			if r.Method == "POST" {
 				weight = 15
 			}
+		}
+		if keys == nil {
+			ip, ok := g.traffic.source(r)
+			if !ok {
+				w.WriteHeader(403)
+				return
+			}
+			client, retry := g.clientAdmission(ip, weight, time.Now())
+			if client == nil {
+				w.Header().Set("Retry-After", strconv.Itoa(retry))
+				w.WriteHeader(429)
+				return
+			}
+			out := &watched{ResponseWriter: w}
+			defer func() { g.finish14(client, out.bad) }()
+			if g.traffic.quota != nil && weight >= 5 {
+				code := g.traffic.quota.allow(r.Context(), ip, weight)
+				if code != 204 {
+					g.mu.Lock()
+					if code == 429 {
+						g.traffic.remoteLimited++
+					} else {
+						g.traffic.remoteErrors++
+					}
+					g.mu.Unlock()
+					w.Header().Set("Retry-After", "10")
+					w.WriteHeader(code)
+					return
+				}
+			}
+			h.ServeHTTP(out, r)
+			return
 		}
 		if !g.admit(id, weight) {
 			w.Header().Set("Retry-After", "10")

@@ -60,10 +60,11 @@ type Snapshot5 struct {
 	Limits    map[string]light6.Limit
 }
 type App5 struct {
-	duty       ed25519.PrivateKey
-	peers11    []string
-	quarantine quarantine12
-	rocks      *store9
+	peerClient14 *http.Client
+	duty         ed25519.PrivateKey
+	peers11      []string
+	quarantine   quarantine12
+	rocks        *store9
 	ab.BaseApplication
 	mu                       sync.RWMutex
 	state, pending, previous Snapshot5
@@ -323,6 +324,14 @@ func (a *App5) Commit(context.Context, *ab.RequestCommit) (*ab.ResponseCommit, e
 	return &ab.ResponseCommit{}, nil
 }
 func (a *App5) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/security14" || r.URL.Path == "/v14/security" {
+		a.monitor14(w, r)
+		return
+	}
+	if r.Method == "POST" && a.restricted14() {
+		w.WriteHeader(503)
+		return
+	}
 	if o := r.Header.Get("Origin"); o == "https://wallet.msl.invalid" || o == "null" {
 		w.Header().Set("Access-Control-Allow-Origin", o)
 		w.Header().Set("Vary", "Origin")
@@ -411,7 +420,9 @@ func (a *App5) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	check, _ := a.CheckTx(r.Context(), &ab.RequestCheckTx{Tx: raw})
 	if check.Code != 0 {
-		a.guard.flagRejected(raw)
+		if out, ok := w.(*watched); ok {
+			out.bad = true
+		}
 		w.WriteHeader(409)
 		return
 	}
@@ -509,6 +520,7 @@ func chainCLI(dir string) {
 	must(e)
 	defer a.rocks.close()
 	a.setup11(dir)
+	must(a.configure14(dir))
 	a.guard.watch(dir, filepath.Join(dir, "founding.json"), filepath.Join(dir, "config/genesis.json"))
 	service, e := srv.NewServer("tcp://"+addr(2), "socket", a)
 	must(e)

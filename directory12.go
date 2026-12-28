@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/ed25519"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 )
@@ -13,10 +14,22 @@ type directory12 struct {
 	Peers   []endpoint12
 }
 type quarantine12 struct {
-	mu    sync.Mutex
-	until map[string]time.Time
+	path   string
+	failed bool
+	mu     sync.Mutex
+	until  map[string]time.Time
 }
 
+func (q *quarantine12) open14(dir string) error {
+	q.path = filepath.Join(dir, "peer-holds14.json")
+	if e := read(q.path, &q.until); e != nil && !os.IsNotExist(e) {
+		return e
+	}
+	if len(q.until) > 256 {
+		return denied
+	}
+	return nil
+}
 func (q *quarantine12) blocked(origin string, mark bool) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -31,7 +44,12 @@ func (q *quarantine12) blocked(origin string, mark bool) bool {
 			}
 		}
 		if len(q.until) < 256 {
-			q.until[origin] = now.Add(10 * time.Minute)
+			if !q.until[origin].After(now) {
+				q.until[origin] = now.Add(10 * time.Minute)
+				if q.path != "" && replaceSync(q.path, q.until) != nil {
+					q.failed = true
+				}
+			}
 		}
 	}
 	return q.until[origin].After(now)

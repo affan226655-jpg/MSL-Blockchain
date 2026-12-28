@@ -3,7 +3,7 @@ ROCKS_LIB ?= /usr/lib/x86_64-linux-gnu
 all: msl
 libengine.a: engine.rs storage9.rs
 	rustc -L native=$(ROCKS_LIB) --edition=2021 --crate-type staticlib -C panic=abort -O -o $@ $<
-msl: $(wildcard *.go light6/*.go) networks/msl-mainnet.json go.mod libengine.a wallet.html command.html archive13.html ops12/observer.json validators.html economy.html
+msl: $(wildcard *.go light6/*.go) networks/msl-mainnet.json go.mod libengine.a wallet.html command.html archive13.html security14.html ops12/observer.json validators.html economy.html
 	CGO_ENABLED=1 go build -buildvcs=false -trimpath -o $@ .
 test: all
 	rustc --edition=2021 --test engine.rs -o engine-tests

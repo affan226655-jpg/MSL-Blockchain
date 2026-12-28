@@ -23,3 +23,7 @@
 *.archive.proof
 **/demo.json
 **/endorsement-*.lock
+
+**/peer-holds14.json
+**/edge-token.conf
+**/edge-token.txt

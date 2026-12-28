@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MSL · Security</title>
+<style>body{margin:5vw auto;padding:0 5vw;max-width:960px;background:#101f2b;color:#f2faff;font:16px system-ui}small{letter-spacing:2px;color:#80e3ba}h1{font-size:clamp(32px,5vw,56px);letter-spacing:-.045em;margin:12px 0}#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px}article{padding:16px;background:#1b3443;border-radius:14px}b{display:block;font-size:27px;margin-top:10px;color:#98e8ca}#alert{color:#ffd490}pre{white-space:pre-wrap;line-height:1.65}p{line-height:1.5}</style>
+<small>MYTHICAL SYSTEM LABS / NODE</small><h1>Traffic &amp; security</h1>
+<p id="health" role="status">Connecting…</p><p id="alert" role="alert"></p><div id="cards"></div>
+<p>Totals since process startup. Active requests include this dashboard. Validators reflect membership, not uptime.</p>
+<h2>Monitoring</h2><pre id="details"></pre>
+<h2>Recent local limits</h2><pre id="events"></pre>
+<script>
+const el=id=>document.getElementById(id)
+const fields={admitted:'Admitted locally',limited:'Limited locally',invalid:'Invalid requests',cooling:'Clients cooling',active:'In flight',peak:'Peak in flight',alerts:'Risk alerts',quarantined:'Peers isolated',remoteLimited:'Shared denials',remoteErrors:'Budget errors',heapMiB:'Heap MiB',diskFreeMiB:'Free disk MiB'}
+async function refresh(){
+ try{
+ const r=await fetch('/v14/security',{cache:'no-store',signal:AbortSignal.timeout(4500)})
+ if(!r.ok)throw Error()
+ const s=await r.json()
+ el('health').textContent='Block '+s.height+' · '+s.validators+' validators · Updated '+new Date().toLocaleTimeString()
+ el('alert').textContent=[s.readOnly&&'Read-only mode',s.storageError&&'Quarantine persistence error',s.cooling&&'Client cooldown active',s.quarantined&&'Check peer holds',s.remoteErrors&&'Check budget service'].filter(Boolean).join(' · ')
+ el('cards').replaceChildren()
+ for(const [key,label] of Object.entries(fields)){
+ const card=document.createElement('article'),num=document.createElement('b')
+ card.textContent=label;num.textContent=s[key]??'—';card.append(num);el('cards').append(card)
+ }
+ el('events').textContent=s.recent.map(e=>new Date(e.Time).toLocaleTimeString()+'   '+e.Reason).join('\n')||'No local denials recorded'
+ el('details').textContent=['CPU seconds  '+Math.round(s.cpuSeconds),'Shared budget  '+s.sharedBudget,'Authenticated proxy configured  '+s.authenticatedProxy,'Client isolations  '+s.isolations,'Payment history sample  '+s.signals.sample,'Activity model score  '+(s.signals.modelScore<0?'Insufficient history':s.signals.modelScore)].join('\n')
+ }catch{el('health').textContent='Connection lost · readings are stale'}
+ setTimeout(refresh,5000)
+}
+refresh()
+</script></html>

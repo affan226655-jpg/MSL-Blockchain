@@ -240,7 +240,10 @@ func (a *App5) collect11(raw []byte) ([]byte, error) {
 	if m.Transfer.Nonce == nil {
 		return nil, denied
 	}
-	client := http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return denied }}
+	client := &http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return denied }}
+	if a.peerClient14 != nil {
+		client = a.peerClient14
+	}
 	peers, e := a.targets12(s, m)
 	if e != nil {
 		return nil, e

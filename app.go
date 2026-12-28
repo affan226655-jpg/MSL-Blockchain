@@ -220,6 +220,8 @@ func main() {
 		releaseCLI(dir)
 	case "backup13", "restore13", "scrub13":
 		recoveryCLI13(os.Args)
+	case "budget14":
+		budgetCLI14(dir)
 	case "archive13":
 		export13(dir)
 	case "explorer":

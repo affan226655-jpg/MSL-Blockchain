@@ -1,4 +1,6 @@
-# Mythical System Labs • 13.0 tools • Same-chain upgrade
+# Mythical System Labs • 14.0 security tools • Same-chain upgrade
+
+[Release 14](SECURITY14.md) isolates HTTP client limits and adds persistent peer holds, a local dashboard and optional shared budgets. Read the gateway migration instructions before enabling the new mutual TLS configuration.
 
 [Release 13](UPGRADE13.md) adds encrypted observer recovery, a searchable offline explorer, optional proposal packing, wallet checks and developer tooling. The original network is offline.
 
