@@ -1,0 +1,11 @@
+{
+  "name": "MSL Mainnet",
+  "symbol": "MSL",
+  "decimals": 8,
+  "numericId": 91938236,
+  "hexId": "0x57addbc",
+  "status": "planned",
+  "active": false,
+  "evmCompatible": false,
+  "externallyRegistered": false
+}

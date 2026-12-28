@@ -2,6 +2,14 @@
 
 The primary implementation is this repository's main branch. The 11.1 node adds continuity tooling and keeps the v11 consensus, wallet and database formats. Existing network operators should use the stopped-home flow below. Older test labs are separate experiments. Do not combine balances across networks or run a new genesis to upgrade a node.
 
+## Network identity
+
+MSL designates **91938236** (`0x57addbc`) for its planned Mainnet. See [project metadata](networks/msl-mainnet.json). This is a project designation only. There is no external EIP-155 registration, active Mainnet, or EVM RPC in this release.
+
+The existing unified testnet retains its 64-character network ID and CometBFT chain ID. Its numeric ID is unset. Continue verifying the full network ID and validator pin in the wallet. The planned number cannot authorize a connection or sign a transfer.
+
+After rebuilding, run `./msl network-info NODE_HOME` or query `GET /v11/network` on the local wallet API. The response separates `active` from `plannedMainnet`. Recheck for collisions before any future EVM integration.
+
 ## Build from this repository
 
 This source distribution follows the v11.1.0 sandbox release at upstream commit `90aa587fa99c89eab85446d851301a37dff6a3c5`. It preserves the network ID and consensus code. The repository has its own publication history. Executables, compiled wallet proof WASM and private node directories are excluded. Use only disposable test assets.

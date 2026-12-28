@@ -334,6 +334,10 @@ func (a *App5) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
+	if r.Method == "GET" && r.URL.Path == "/v11/network" {
+		w.Write(enc(networkIdentity(a.view11())))
+		return
+	}
 	if a.http11(w, r) {
 		return
 	}
