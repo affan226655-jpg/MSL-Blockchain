@@ -12,9 +12,9 @@ import (
 func TestSignedStress(t *testing.T) {
 	total, _ := strconv.Atoi(os.Getenv("MSL_STRESS"))
 	if total == 0 {
-		t.Skip("set MSL_STRESS to 1000000 or 10000000")
+		t.Skip("set MSL_STRESS to 100000, 1000000 or 10000000")
 	}
-	if total != 1000000 && total != 10000000 {
+	if total != 100000 && total != 1000000 && total != 10000000 {
 		t.Fatal("unsupported size")
 	}
 	var keys []Wallet

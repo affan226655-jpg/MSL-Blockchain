@@ -70,7 +70,13 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
                     self?.respond(true,k.publicKey.x963Representation.base64EncodedString())
                 } else {
                     guard op == "sign", msg.utf8.count <= 768, let f = try JSONSerialization.jsonObject(with:Data(msg.utf8)) as? [Any] else { throw BridgeError.unavailable }
-                    if f.count == 16 {
+                    if f.count == 11 {
+                        guard f[0] as? String == "MSL39", f[1] as? Int == 91938236,
+                              let dest = f[4] as? String, dest.hasPrefix("p5"), dest.count == 45,
+                              let amount = f[5] as? String, let fee = f[7] as? String, f[10] as? String == fee,
+                              let start = f[8] as? Int, let end = f[9] as? Int, start > 0, end >= start, end - start < 100 else { throw BridgeError.unavailable }
+                        ctx.localizedReason = "Send \(amount) base units to \(dest), fee \(fee) units through block \(end)"
+                    } else if f.count == 16 {
                         guard f[0] as? String == "MSL22", let action = f[2] as? String,
                               ["pay","notice","register","request","invoice","schedule","cancel","accept","hold","release","india-uae","freeze","unfreeze","enroll","recover","abort","rotate"].contains(action),
                               let dest = f[4] as? String, dest.hasPrefix("p5"), dest.count == 45,

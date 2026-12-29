@@ -33,13 +33,14 @@ type Account struct {
 	Nonce   *uint64 `json:"nonce"`
 }
 type Transfer struct {
-	Ed, PQ, Proof []byte  `json:",omitempty"`
-	From          string  `json:"from"`
-	To            string  `json:"to"`
-	Value         string  `json:"value"`
-	Fee           string  `json:"fee"`
-	Nonce         *uint64 `json:"nonce"`
-	Signature     string  `json:"signature"`
+	Ed, PQ, Proof []byte    `json:",omitempty"`
+	From          string    `json:"from"`
+	To            string    `json:"to"`
+	Value         string    `json:"value"`
+	Fee           string    `json:"fee"`
+	Nonce         *uint64   `json:"nonce"`
+	Signature     string    `json:"signature"`
+	Window        *Window39 `json:"window,omitempty"`
 }
 type Request struct {
 	Network   string             `json:"network"`
@@ -111,7 +112,7 @@ func serial(req Request) Output {
 				return fail("unexpected proof")
 			}
 			sig, e := hex.DecodeString(t.Signature)
-			body, _ := json.Marshal([]any{req.Network, t.From, t.To, t.Value, *t.Nonce, t.Fee})
+			body := body(req.Network, t)
 			if e != nil || !ed25519.Verify(pk, body, sig) {
 				return fail("bad signature")
 			}

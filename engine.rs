@@ -1,3 +1,4 @@
+mod capacity39;
 mod poes;
 #[cfg(not(test))] mod storage9;
 // MSL uses decimal strings at the API boundary and integer base units internally.
@@ -24,7 +25,7 @@ fn transition(
     if value == 0 || [from, to, value].iter().any(|&x| x > MAX_MONEY) {
         return Err(1);
     }
-    if !(100..=100000).contains(&minimum) || !(minimum..=100000).contains(&fee) {
+    if !((100..=100000).contains(&minimum) && (minimum..=100000).contains(&fee) || matches!(minimum, 200000 | 500000 | 1000000) && fee == minimum) {
         return Err(2);
     }
     if current != requested || current >= MAX_NONCE {

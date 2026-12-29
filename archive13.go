@@ -73,7 +73,7 @@ func index13(dir string) (out archive13, err error) {
 	}
 	defer gz.Close()
 	scan := bufio.NewScanner(gz)
-	scan.Buffer(make([]byte, 4096), 8<<20)
+	scan.Buffer(make([]byte, 4096), maxLine39)
 	var prev []byte
 	i := 0
 	for scan.Scan() {
@@ -85,7 +85,11 @@ func index13(dir string) (out archive13, err error) {
 		out.Blocks = append(out.Blocks, block13{b.Height, hex.EncodeToString(prev), b.Time.UTC().Format("2006-01-02 15:04:05"), len(b.Txs)})
 		for _, raw := range b.Txs {
 			var m Item5
-			if json.Unmarshal(raw, &m) != nil {
+			if bytes.HasPrefix(raw, magic39) {
+				if !s.decode39(raw, &m) {
+					return out, denied
+				}
+			} else if json.Unmarshal(raw, &m) != nil {
 				return out, denied
 			}
 			if m.Transfer == nil {

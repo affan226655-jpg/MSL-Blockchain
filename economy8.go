@@ -68,6 +68,16 @@ func schedule8(t int64, team bool) uint64 {
 	return total
 }
 func (s Snapshot5) audit8() (uint64, bool) {
+	if c := s.Capacity; c != nil {
+		if !s.poLive() || !s.validCeiling39(s.PoES.Policy.MaxKiB39) || !s.validCeiling39(c.Ceiling) || c.KiB < 256 || c.KiB > c.Ceiling || c.KiB&(c.KiB-1) != 0 || c.Blocks < 0 || c.Blocks >= 64 || c.Bytes < 0 || c.Bytes > c.Blocks*c.KiB*1024 || c.Work < 0 || c.Work > c.Blocks*maxWork39 || c.Low < 0 || c.Low > 2 || c.High < 0 || c.High > 1 {
+			return 0, false
+		}
+		switch s.Ledger.Fee {
+		case "10000", "100000", "200000", "500000", "1000000":
+		default:
+			return 0, false
+		}
+	}
 	var liquid uint64
 	for _, a := range s.Ledger.Accounts {
 		v, ok := money(a.Balance)
@@ -264,7 +274,7 @@ func (s Snapshot5) plan8(p Plan8) (Snapshot5, *ab.ValidatorUpdate, error) {
 	}
 	switch p.Pool {
 	case "fee":
-		if p.Amount < 100 || p.Amount > 100000 || p.Amount%100 != 0 || p.To != "-" {
+		if s.Capacity != nil || s.poLive() && s.PoES.Policy.MaxKiB39 != 0 || s.PoES != nil && s.PoES.Pending != nil && s.PoES.Pending.Policy.MaxKiB39 != 0 || p.Amount < 100 || p.Amount > 100000 || p.Amount%100 != 0 || p.To != "-" {
 			return s, nil, denied
 		}
 	case "pauseBurn":

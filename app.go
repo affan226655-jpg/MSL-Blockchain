@@ -242,6 +242,8 @@ func main() {
 		mirrorCLI12(dir)
 	case "network-info":
 		fmt.Println(string(enc(networkIdentity(Snapshot5{Network: load5(dir).net()}))))
+	case "profile39", "blocks39":
+		storageCLI39(os.Args)
 	case "shadow-key38", "shadow-invite38", "shadow-open38":
 		inviteCLI38(os.Args)
 	case "shadow38":

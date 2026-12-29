@@ -141,7 +141,7 @@ func (s Snapshot5) apply22(m Item5, h int64) (Snapshot5, error) {
 	ac := account(s.Ledger, from)
 	v, ok := money(t.Value)
 	fee, fok := money(t.Fee)
-	if !ok || !fok || v > 10000*unit8 || t.Fee != s.Ledger.Fee || fee < 100 || fee > 100000 || !p5id22(from) || !p5id22(to) || from == governanceAddress || t.Nonce == nil || ac.Nonce == nil || *t.Nonce != *ac.Nonce || *t.Nonce >= maxNonce || now < 1 || a.Expiry <= now || a.Expiry-now > day22 || a.Ref != "" && !ref22.MatchString(a.Ref) {
+	if !ok || !fok || v > 10000*unit8 || t.Fee != s.Ledger.Fee || fee < 100 || fee > 1000000 || fee > 100000 && s.Capacity == nil || !p5id22(from) || !p5id22(to) || from == governanceAddress || t.Nonce == nil || ac.Nonce == nil || *t.Nonce != *ac.Nonce || *t.Nonce >= maxNonce || now < 1 || a.Expiry <= now || a.Expiry-now > day22 || a.Ref != "" && !ref22.MatchString(a.Ref) {
 		return old, denied
 	}
 	if a.Kind != "enroll" && (a.Guardian != "" || a.Backup != "") || a.Kind != "schedule" && (a.Count != 0 || a.Every != 0) || a.Kind != "schedule" && a.Kind != "hold" && a.Kind != "request" && a.At != 0 {

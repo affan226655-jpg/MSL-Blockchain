@@ -216,6 +216,10 @@ func (a *App5) http11(w http.ResponseWriter, r *http.Request) bool {
 		w.WriteHeader(403)
 		return true
 	}
+	if !s.project39(m) {
+		w.WriteHeader(409)
+		return true
+	}
 	if _, _, e := s.applyBody11(m, s.Height+1); e != nil {
 		w.WriteHeader(409)
 		return true

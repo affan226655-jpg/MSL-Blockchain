@@ -29,12 +29,13 @@ type Row struct {
 	History []Payment
 }
 type Meta struct {
-	Day     int64
-	Network string
-	Height  int64
-	Fee     string
-	Epoch   int
-	State   string
+	Adaptive bool `json:",omitempty"`
+	Day      int64
+	Network  string
+	Height   int64
+	Fee      string
+	Epoch    int
+	State    string
 }
 type Proof struct {
 	Meta   Meta
@@ -141,5 +142,5 @@ func (p Proof) Verify(net, pin, id string, minHeight int64, now time.Time) (out 
 	if a.History == nil {
 		a.History = []Payment{}
 	}
-	return json.Marshal(map[string]any{"person": a.Person, "limit": a.Limit, "day": p.Meta.Day, "balance": a.Balance, "nonce": a.Nonce, "fee": p.Meta.Fee, "history": a.History, "net": net, "height": p.Meta.Height, "validators": len(p.Keys), "epoch": p.Meta.Epoch, "root": hex.EncodeToString(signed.AppHash)})
+	return json.Marshal(map[string]any{"adaptive": p.Meta.Adaptive, "person": a.Person, "limit": a.Limit, "day": p.Meta.Day, "balance": a.Balance, "nonce": a.Nonce, "fee": p.Meta.Fee, "history": a.History, "net": net, "height": p.Meta.Height, "validators": len(p.Keys), "epoch": p.Meta.Epoch, "root": hex.EncodeToString(signed.AppHash)})
 }

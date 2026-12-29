@@ -47,7 +47,7 @@ func commitment(s Snapshot5) (light6.Meta, *light6.Tree) {
 		}
 	}
 	t.Build()
-	return light6.Meta{Day: s.Day, Network: s.Network, Height: s.Height, Fee: s.Ledger.Fee, Epoch: s.Version, State: hash(s)}, t
+	return light6.Meta{Adaptive: s.Capacity != nil, Day: s.Day, Network: s.Network, Height: s.Height, Fee: s.Ledger.Fee, Epoch: s.Version, State: hash(s)}, t
 }
 func digest5(s Snapshot5) []byte { m, t := commitment(s); return light6.Root(m, t.Nodes[1]) }
 func getLocal(url string, out any) error {

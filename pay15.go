@@ -97,7 +97,7 @@ func (s Snapshot5) pay15(m Item5, h int64) (Snapshot5, error) {
 	merchant, actor := x.Merchant, t.From
 	ac := account(s.Ledger, actor)
 	fee, ok := money(t.Fee)
-	if s.managed22(actor) || !ok || fee < 100 || fee > 100000 || t.Fee != s.Ledger.Fee || len(actor) != 45 || actor == governanceAddress || t.To != merchant || t.Value != fmt.Sprint(x.Amount) || t.Nonce == nil || ac.Nonce == nil || *t.Nonce != *ac.Nonce || *t.Nonce >= maxNonce || x.Amount >= large6 || len(x.Split) > 8 {
+	if s.managed22(actor) || !ok || fee < 100 || fee > 1000000 || fee > 100000 && s.Capacity == nil || t.Fee != s.Ledger.Fee || len(actor) != 45 || actor == governanceAddress || t.To != merchant || t.Value != fmt.Sprint(x.Amount) || t.Nonce == nil || ac.Nonce == nil || *t.Nonce != *ac.Nonce || *t.Nonce >= maxNonce || x.Amount >= large6 || len(x.Split) > 8 {
 		return old, denied
 	}
 	if _, ok := public(actor); !ok || !hybridOK(a.domain(s.Network), t) {

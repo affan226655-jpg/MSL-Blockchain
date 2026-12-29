@@ -10,6 +10,9 @@ import (
 
 // Proposer-local scheduling only. Preserve mempool order and ABCI verification.
 func (a *App5) PrepareProposal(ctx context.Context, r *ab.RequestPrepareProposal) (*ab.ResponsePrepareProposal, error) {
+	if s := a.view11(); s.Capacity != nil {
+		return s.pack39(ctx, r)
+	}
 	if os.Getenv("MSL13_PACK") != "yes" {
 		return a.BaseApplication.PrepareProposal(ctx, r)
 	}

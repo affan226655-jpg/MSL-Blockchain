@@ -15,9 +15,12 @@ func (s Snapshot5) batch6(raw [][]byte, h int64) (Snapshot5, int) {
 		if len(b) > 256000 || json.Unmarshal(b, &m) != nil || m.PoES != nil || m.P2P != nil || m.Pay != nil || !s.check11(m) || m.Budget != nil || m.Pulse != nil || m.Change != nil || m.Transfer == nil {
 			break
 		}
+		if !s.window39(m, h) {
+			break
+		}
 		t := *m.Transfer
 		v, ok := money(t.Value)
-		if !ok || s.managed22(t.From) || t.From == governanceAddress || seen[t.From] || seen[t.To] || t.Fee != s.Ledger.Fee || v >= large6 || s.Limits[t.From].Guardian != "" || m.Enroll != "" {
+		if !ok || s.managed22(t.From) || t.From == governanceAddress || seen[t.From] || seen[t.To] || t.Fee != s.Ledger.Fee || t.Fee != s.price39(t.From) || v >= large6 || s.Limits[t.From].Guardian != "" || m.Enroll != "" {
 			break
 		}
 		seen[t.From] = true

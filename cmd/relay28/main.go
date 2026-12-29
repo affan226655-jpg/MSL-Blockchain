@@ -204,16 +204,23 @@ func step() {
 		}
 		fee := p.Meta.Fee
 		f, e := strconv.ParseUint(fee, 10, 64)
-		if e != nil || f > 100000 {
+		if e != nil || f > 1000000 || !p.Meta.Adaptive && f > 100000 {
 			continue
 		}
 		msg := encode([]any{netID, s.address, c.To, amount, n, fee})
+		tx := map[string]any{"from": s.address, "to": c.To, "nonce": n, "value": amount, "fee": fee, "Ed": s.pub}
+		if p.Meta.Adaptive {
+			first, last := p.Meta.Height+1, p.Meta.Height+100
+			msg = encode([]any{"MSL39", 91938236, netID, s.address, c.To, amount, n, fee, first, last, fee})
+			tx["window"] = map[string]any{"Chain": 91938236, "From": first, "Until": last, "MaxFee": fee}
+		}
 		h := sha256.Sum256(msg)
 		x, y, e := ecdsa.Sign(rand.Reader, s.k, h[:])
 		if e != nil {
 			continue
 		}
-		code, _ := submit(encode(map[string]any{"Transfer": map[string]any{"from": s.address, "to": c.To, "nonce": n, "value": amount, "fee": fee, "Ed": s.pub, "signature": fmt.Sprintf("%064x%064x", x, y)}}))
+		tx["signature"] = fmt.Sprintf("%064x%064x", x, y)
+		code, _ := submit(encode(map[string]any{"Transfer": tx}))
 		if code == 202 {
 			sent[i] = tag
 		}

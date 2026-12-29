@@ -19,7 +19,7 @@ func TestSimulation(t *testing.T) {
 	n, one := uint64(0), uint64(1)
 	network := strings.Repeat("a", 64)
 	body, _ := json.Marshal([]any{network, from, to, "500", 0, "100"})
-	tx := Transfer{nil, nil, nil, from, to, "500", "100", &n, hex.EncodeToString(ed25519.Sign(key, body))}
+	tx := Transfer{nil, nil, nil, from, to, "500", "100", &n, hex.EncodeToString(ed25519.Sign(key, body)), nil}
 	check := func(req Request, status int) {
 		data, _ := json.Marshal(req)
 		r := httptest.NewRequest("POST", "/v1/simulate", bytes.NewReader(data))

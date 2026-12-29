@@ -29,6 +29,7 @@ const (
 )
 
 type PoPolicy struct {
+	MaxKiB39                  int          `json:",omitempty"`
 	Reviewers                 *Reviewers38 `json:",omitempty"`
 	Floor                     uint64
 	Exposure                  uint64 // model profit, denominated in base units
@@ -101,7 +102,7 @@ func (p PoPolicy) valid() bool {
 func (s Snapshot5) proposePo(p PoProposal) (Snapshot5, *ab.ValidatorUpdate, error) {
 	bad := func() (Snapshot5, *ab.ValidatorUpdate, error) { return s, nil, denied }
 	n := len(s.Members)
-	if n < 4 || !p.Policy.valid() || p.Epoch != s.Version || p.At%poEpoch != 0 || p.At < s.Height+1+2*poEpoch || p.At > s.Height+4096 || len(p.Votes) < quor(n) || len(p.Votes) > n || len(p.Tiers) > n || s.Height < s.WaitUntil {
+	if !s.validCeiling39(p.Policy.MaxKiB39) || n < 4 || !p.Policy.valid() || p.Epoch != s.Version || p.At%poEpoch != 0 || p.At < s.Height+1+2*poEpoch || p.At > s.Height+4096 || len(p.Votes) < quor(n) || len(p.Votes) > n || len(p.Tiers) > n || s.Height < s.WaitUntil {
 		return bad()
 	}
 	old := s.PoES

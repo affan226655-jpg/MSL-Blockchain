@@ -15,6 +15,17 @@ object DeviceSecurity {
    .setInvalidatedByBiometricEnrollment(true)
    .setDigests(KeyProperties.DIGEST_SHA256).setIsStrongBoxBacked(box).build()
  @JvmStatic fun review(data:JSONArray):String {
+  if(data.length()==11){
+   require(data.getString(0)=="MSL39" && data.getLong(1)==91938236L)
+   require(data.getString(2).matches(Regex("[a-f0-9]{64}")))
+   val dest=data.getString(4)
+   require(dest.matches(Regex("p5[A-Za-z0-9_-]{43}")))
+   val amount=data.getString(5).toBigDecimal().movePointLeft(8)
+   val fee=data.getString(7).toBigDecimal().movePointLeft(8)
+   val end=data.getLong(9)
+   require(data.getLong(8)>0 && end>=data.getLong(8) && end-data.getLong(8) in 0L..99L && data.getString(7)==data.getString(10))
+   return "Send $amount MSL to $dest · fee $fee MSL · through block $end"
+  }
   if(data.length()==16){
    require(data.getString(0)=="MSL22" && data.getString(1).matches(Regex("[a-f0-9]{64}")))
    val action=data.getString(2)

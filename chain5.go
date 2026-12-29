@@ -51,10 +51,11 @@ type Item5 struct {
 }
 type Payment5 = light6.Payment
 type Snapshot5 struct {
-	PoES      *PoState  `json:",omitempty"`
-	People    *People22 `json:",omitempty"`
-	Pay       *Book15   `json:",omitempty"`
-	Plan      *Plan11   `json:",omitempty"`
+	Capacity  *Capacity39 `json:",omitempty"`
+	PoES      *PoState    `json:",omitempty"`
+	People    *People22   `json:",omitempty"`
+	Pay       *Book15     `json:",omitempty"`
+	Plan      *Plan11     `json:",omitempty"`
 	Eco       Economy8
 	Reg       Registry7
 	Network   string
@@ -68,6 +69,8 @@ type Snapshot5 struct {
 	Limits    map[string]light6.Limit
 }
 type App5 struct {
+	pool         pool39
+	included39   [][32]byte
 	detector     detector38
 	records211   map[string][]byte
 	lastBlock211 time.Time
@@ -108,6 +111,9 @@ func (s Snapshot5) apply(raw []byte, h int64) (Snapshot5, *ab.ValidatorUpdate, e
 	return s.applyBody11(m, h)
 }
 func (s Snapshot5) applyBody11(m Item5, h int64) (Snapshot5, *ab.ValidatorUpdate, error) {
+	if !s.window39(m, h) {
+		return s, nil, denied
+	}
 	if m.PoES != nil {
 		if !bytes.Equal(enc(m), enc(Item5{PoES: m.PoES})) {
 			return s, nil, denied
@@ -142,10 +148,12 @@ func (s Snapshot5) applyBody11(m Item5, h int64) (Snapshot5, *ab.ValidatorUpdate
 	}
 	if m.Transfer != nil {
 		t := *m.Transfer
-		if s.managed22(t.From) || t.From == governanceAddress || t.Fee != s.Ledger.Fee {
+		if s.managed22(t.From) || t.From == governanceAddress || t.Fee != s.price39(t.From) {
 			return s, nil, denied
 		}
-		next, _, e := execute(s.Network, s.Ledger, []Transfer{t})
+		priced := s.Ledger
+		priced.Fee = t.Fee
+		next, _, e := execute(s.Network, priced, []Transfer{t})
 		if e != nil {
 			return s, nil, e
 		}
@@ -283,9 +291,9 @@ func (a *App5) InitChain(_ context.Context, r *ab.RequestInitChain) (*ab.Respons
 	return &ab.ResponseInitChain{}, nil
 }
 func (a *App5) CheckTx(_ context.Context, r *ab.RequestCheckTx) (*ab.ResponseCheckTx, error) {
-	a.mu.RLock()
-	defer a.mu.RUnlock()
-	if _, _, e := a.state.apply(r.Tx, a.state.Height+1); e != nil {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.pool.check(a.state, r.Tx, true, r.Type == ab.CheckTxType_Recheck) {
 		return &ab.ResponseCheckTx{Code: 1, Log: "invalid or expired"}, nil
 	}
 	return &ab.ResponseCheckTx{}, nil
@@ -297,6 +305,13 @@ func (a *App5) FinalizeBlock(_ context.Context, r *ab.RequestFinalizeBlock) (*ab
 		return nil, denied
 	}
 	s := a.state
+	budget, txs, ids, err := s.checkBlock39(r.Txs, r.Height)
+	if err != nil {
+		return nil, err
+	}
+	request := *r
+	request.Txs = txs
+	r = &request
 	out := new(ab.ResponseFinalizeBlock)
 	a.records211 = map[string][]byte{}
 	s.begin7(r)
@@ -316,6 +331,9 @@ func (a *App5) FinalizeBlock(_ context.Context, r *ab.RequestFinalizeBlock) (*ab
 		v := new(ab.ExecTxResult)
 		next, u, e := s.apply(tx, r.Height)
 		if e != nil {
+			if a.state.Capacity != nil {
+				return nil, denied
+			}
 			v.Code = 1
 		} else {
 			if u != nil && len(s.Members) == len(next.Members) {
@@ -346,10 +364,14 @@ func (a *App5) FinalizeBlock(_ context.Context, r *ab.RequestFinalizeBlock) (*ab
 	s.pay8(a.state, r)
 	s.closePo()
 	s.advance11(a.state, r.Height)
+	if e := s.finish39(budget); e != nil {
+		return nil, e
+	}
 	if _, ok := s.audit8(); !ok {
 		return nil, denied
 	}
 	s.Height = r.Height
+	a.included39 = ids
 	a.pending = s
 	out.AppHash = digest5(s)
 	return out, nil
@@ -372,6 +394,7 @@ func (a *App5) Commit(context.Context, *ab.RequestCommit) (*ab.ResponseCommit, e
 	a.detector.observe(a.state, a.pending)
 	a.previous = a.state
 	a.state = a.pending
+	a.pool.prune(a.state, a.included39)
 	if a.state.Height%64 == 0 {
 		if e := archive6(filepath.Dir(a.file), a.state); e != nil {
 			a.guard.log.record("Archive write failed", -1)
@@ -382,6 +405,10 @@ func (a *App5) Commit(context.Context, *ab.RequestCommit) (*ab.ResponseCommit, e
 	return &ab.ResponseCommit{}, nil
 }
 func (a *App5) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method == "GET" && r.URL.Path == "/v39/capacity" {
+		a.status39(w)
+		return
+	}
 	if r.Method == "GET" && r.URL.Path == "/v38/monitor" {
 		a.report38(w)
 		return
@@ -496,7 +523,12 @@ func (a *App5) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(409)
 		return
 	}
-	check, _ := a.CheckTx(r.Context(), &ab.RequestCheckTx{Tx: raw})
+	wire, e := a.view11().wire39(raw)
+	if e != nil {
+		w.WriteHeader(400)
+		return
+	}
+	check := a.precheck39(wire)
 	if check.Code != 0 {
 		if out, ok := w.(*watched); ok {
 			out.bad = true
@@ -508,7 +540,7 @@ func (a *App5) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if json.Unmarshal(raw, &tx) == nil && tx.Transfer != nil {
 		a.guard.transfer(*tx.Transfer)
 	}
-	b := enc(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "broadcast_tx_sync", "params": map[string]any{"tx": raw}})
+	b := enc(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "broadcast_tx_sync", "params": map[string]any{"tx": wire}})
 	client := http.Client{Timeout: 5 * time.Second}
 	res, e := client.Post(a.rpc, "application/json", bytes.NewReader(b))
 	if e != nil {

@@ -66,6 +66,9 @@ func newWallet(k string) Wallet {
 	return w
 }
 func body(net string, t Transfer) []byte {
+	if w := t.Window; w != nil {
+		return enc([]any{"MSL39", w.Chain, net, t.From, t.To, t.Value, *t.Nonce, t.Fee, w.From, w.Until, w.MaxFee})
+	}
 	return enc([]any{net, t.From, t.To, t.Value, *t.Nonce, t.Fee})
 }
 func (w Wallet) send(net, to, value, fee string, nonce uint64) Transfer {

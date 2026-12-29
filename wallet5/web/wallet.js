@@ -415,6 +415,8 @@ hook('review',async()=>{
  const to=raw;
  if(!/^p5[\w-]{43}$/.test(to)||to===a.address||v<=0n||url(bin(to.slice(2).replaceAll('-','+').replaceAll('_','/')))!==to.slice(2))throw Error('Check address and amount.');
  const s=await state(a);if(a!==current||screen24!=='out')throw Error('Account or page changed.');
+ const ceiling39=value('maxFee39').trim()
+ if(ceiling39&&parseAmount(ceiling39)<BigInt(s.fee))throw Error('Network fee exceeds your limit. Wait or change the limit before reviewing.')
  if(v+BigInt(s.fee)>BigInt(s.balance))throw Error('Insufficient balance including network fee.');
  if(scanned24&&(Date.now()>=scanned24.expires||s.height<scanned24.start||scanned24.network!==s.net||scanned24.to!==to||scanned24.amount!==String(v)||scanned24.payer!==a.address||s.height>=scanned24.end))throw Error('Checkout expired or changed. Scan again.')
  const l=s.limit,used=l.Day===s.day?BigInt(l.Used):0n;
@@ -427,9 +429,13 @@ hook('review',async()=>{
  if(queued&&queued.nonce===s.nonce&&Date.now()-queued.time<90000)throw Error('Payment pending. Check Activity before sending again.')
  page('confirm');draft={repeat:repeat283('repeatSend',s,a.address,to,v),reviewed:Date.now(),second:localStorage.second,a,to,v:String(v),s,host:localStorage.host,pin:localStorage.pin,g,enroll,release};
  const trusted=!g&&!large&&!draft.repeat&&contacts13().some(r=>r.address===to)&&s.history?.some(t=>t.From===a.address&&t.To===to)
+ if(s.adaptive&&!large){
+  if(!Number.isSafeInteger(s.height)||s.height<1)throw Error('Verify the current block first.')
+  draft.window39={Chain:91938236,From:s.height+1,Until:s.height+100,MaxFee:s.fee}
+ }
  draft.trusted=!!trusted;$('check').parentElement.hidden=!!trusted
  const name=contacts13().find(r=>r.address===to)?.name
- rows36($('preview36'),[['Recipient',name||'Wallet address'],['Verify address',to],['Amount',money283(v)+' MSL'],['Network fee',money283(s.fee)+' MSL'],['Action',large&&!release?'Notice only · no payment yet':enroll?'Permanent second signer · '+enroll:'Send '+money283(v+BigInt(s.fee))+' MSL including fee']])
+ rows36($('preview36'),[['Recipient',name||'Wallet address'],['Verify address',to],['Amount',money283(v)+' MSL'],[draft.window39?'Fee limit':'Network fee',money283(s.fee)+' MSL'+(draft.window39?' · valid through block '+draft.window39.Until:'')],['Action',large&&!release?'Notice only · no payment yet':enroll?'Permanent second signer · '+enroll:'Send '+money283(v+BigInt(s.fee))+' MSL including fee']])
  $('multi').hidden=!g;$('request').value=JSON.stringify(['MSL6/approve',s.net,a.address,to,String(v),s.nonce,s.fee,g]);
  $('sign').textContent=large&&!release?'Sign notice only':'Sign and send';
  $('reviewtext').textContent=[enroll?'Permanent second signer · '+g:large&&!release?'Notice only · no debit yet':'Verified payment',(s.history||[]).some(t=>t.To===to)?'Recent recipient':'New recipient · confirm independently','Remaining after payment '+format(BigInt(s.balance)-v-BigInt(s.fee))+' MSL','Send '+format(v)+' MSL','Fee '+format(s.fee)+' MSL','From '+a.address,'To '+to,'Network '+s.net,'Nonce '+s.nonce].join('\n\n');if(scanned24)$('reviewtext').textContent='Order '+scanned24.id+' · Verify with merchant\n'+$('reviewtext').textContent;$('passlabel').hidden=!!a.device
@@ -439,7 +445,9 @@ hook('sign',async()=>{
  requireRepeat('repeatSend',d);if(!d.trusted)confirmRecipient('check',to);
  const fresh=await state(a);
  if(d!==draft||a!==current||(scanned24&&(Date.now()>=scanned24.expires||fresh.height>=scanned24.end))||!validReview13(d,fresh,Date.now(),localStorage))throw Error('Review expired or account details changed. Review the payment again.');
- const fields=[s.net,a.address,to,v,s.nonce,s.fee],msg=JSON.stringify(fields),extra={};
+ const w39=d.window39
+ if(w39&&(!fresh.adaptive||fresh.height>=w39.Until))throw Error('Payment expired. Review again.')
+ const fields=[s.net,a.address,to,v,s.nonce,s.fee],msg=JSON.stringify(w39?['MSL39',w39.Chain,...fields,w39.From,w39.Until,w39.MaxFee]:fields),extra={};
  if(d.g){const reply=JSON.parse(value('answer'));if(await addressOf(bin(reply.key))!==d.g||!await sub.verify(signAlg,await sub.importKey('raw',bin(reply.key),ec,false,['verify']),bin(reply.sig),utf(value('request'))))throw Error('Wrong approval.');
  extra.CoKey=reply.key;extra.CoSig=hex(bin(reply.sig))}
  if(d.enroll){extra.Enroll=d.enroll;extra.Bind=hex(await sign6(a,pass,JSON.stringify(['MSL6/enroll',...fields,d.g])))}
@@ -447,7 +455,7 @@ hook('sign',async()=>{
  const sig=a.device?bin(await callDevice('sign',a.device,msg)):await sub.sign(signAlg,await openKey(a,pass),utf(msg));
  if(d!==draft||a!==current||(scanned24&&(Date.now()>=scanned24.expires||fresh.height>=scanned24.end))||!validReview13(d,fresh,Date.now(),localStorage)||localStorage.network!==s.net||localStorage.host!==d.host||localStorage.pin!==d.pin)throw Error('Details changed. Review again.');
  if(!await sub.verify(signAlg,await sub.importKey('raw',bin(a.pub),ec,false,['verify']),sig,utf(msg)))throw Error('Device signature failed.');
- const transfer={Ed:a.pub,from:a.address,to,value:v,fee:s.fee,nonce:s.nonce,signature:hex(sig)}
+ const transfer={Ed:a.pub,from:a.address,to,value:v,fee:s.fee,nonce:s.nonce,signature:hex(sig),...(w39?{window:w39}:{})}
  const paymentID=hex(await sub.digest('SHA-256',utf(JSON.stringify(transfer))))
  if(d!==draft||a!==current||s.net!==localStorage.network||d.host!==localStorage.host)throw Error('Review again.')
  const notice=BigInt(v)>=2500000000n&&!d.release,key=trackKey()
