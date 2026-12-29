@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -352,6 +353,10 @@ func (a *App5) Commit(context.Context, *ab.RequestCommit) (*ab.ResponseCommit, e
 	return &ab.ResponseCommit{}, nil
 }
 func (a *App5) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/v23/") {
+		a.api23(w, r)
+		return
+	}
 	if r.URL.Path == "/security14" || r.URL.Path == "/v14/security" {
 		a.monitor14(w, r)
 		return
@@ -559,6 +564,8 @@ func chainCLI(dir string) {
 	service, e := srv.NewServer("tcp://"+addr(2), "socket", a)
 	must(e)
 	must(service.Start())
+	stop23 := a.start23()
+	defer stop23()
 	stopHooks := a.startHooks211()
 	defer stopHooks()
 	label := "MSL9"

@@ -212,6 +212,10 @@ func main() {
 	}
 	dir := os.Args[2]
 	switch os.Args[1] {
+	case "business23":
+		if err := cli23(os.Args); err != nil {
+			log.Fatal("business23 failed: ", err)
+		}
 	case "pay-bytes15", "pay-review15", "pay-proof15":
 		runPay15()
 	case "register", "approve", "admit":

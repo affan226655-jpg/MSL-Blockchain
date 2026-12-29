@@ -1,4 +1,6 @@
-# Mythical System Labs · MSL Pay 22 sandbox
+# Mythical System Labs · MSL Pay 23 sandbox
+
+[Merchant payments 23.0](BUSINESS23.md) adds an optional watch-only observer, unique receiving addresses, direct settlement accounting, refund approvals, test token adapters and recovery drills. Existing consensus and network pins stay unchanged.
 
 [Person-to-person payments 22.0–22.9](P2P22.md) adds direct transfers, MSL IDs, escrow, scheduled transfers and delayed wallet recovery. This is a coordinated software upgrade. The original signers remain offline.
 
