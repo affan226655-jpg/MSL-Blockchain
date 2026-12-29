@@ -1,4 +1,6 @@
-# Mythical System Labs · MSL Pay 23 sandbox
+# Mythical System Labs · MSL Pay 24 sandbox
+
+[MSL Pay 24 Android and extension](wallet5/README.md) offers QR payments, a v23 merchant checkout screen and verified read-only wallet and network views. Test coins only.
 
 [Merchant payments 23.0](BUSINESS23.md) adds an optional watch-only observer, unique receiving addresses, direct settlement accounting, refund approvals, test token adapters and recovery drills. Existing consensus and network pins stay unchanged.
 

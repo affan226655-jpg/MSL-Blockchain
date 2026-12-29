@@ -14,12 +14,26 @@ function callDevice(op,key,msg=''){
 }
 window.deviceResult=(ok,s)=>{const w=waiting;waiting=null;if(w)ok?w.resolve(s):w.reject(Error(s))};
 function note(text='',bad=false){$('status').textContent=text;$('status').className=bad?'bad':''}
+let screen24,stream24,session24=0,proof24,checkout24,scanned24
 function page(id){
+ stop24();screen24=id
+ const home=id==='home',intro=id==='create'&&!current
+ $('selector24').hidden=!current||!home
+ $('intro24').hidden=!intro;$('form24').hidden=intro
+ $('tabs24').hidden=!current||!['home','profile24','merchant24','activity24','scan24'].includes(id)
+ for(const [tab,target] of Object.entries({toHome24:'home',toAct24:'activity24',toBiz24:'merchant24',toScan24:'scan24',toMe24:'profile24'}))$(tab).toggleAttribute('aria-current',target===id)
+ if(id!=='merchant24'){checkout24=null;$('invoice24').value='';$('checkout24').hidden=true}
+ if(id!=='confirm'&&id!=='out')scanned24=null
+ $('watchResult24').textContent='No wallet selected'
+ $('stats24').textContent='Waiting for a signed proof'
+ $('connected24').textContent=localStorage.host||'Connect a trusted node'
+ if(current)$('me24').textContent=current.label+' · '+(current.device?'Device key':'Portable wallet')+'\n'+current.address
+
  for(const k of ['pin22','again22','secret22','pw22','local22','packet22','confirm22'])$(k).value='';
  for(const e of document.querySelectorAll('section'))e.hidden=e.id!==id;
  for(const k of ['pw','again','password','restore','backuptext','cpw','reply','answer','check'])$(k).value='';
  if(id!=='confirm')draft=null;
- $('back').hidden=id==='home'||!current;$('accounts').disabled=id==='confirm';note();scrollTo(0,0)
+ $('back').textContent='← Back to wallet';$('back').hidden=id==='home'||!current||!$('tabs24').hidden;$('accounts').disabled=id==='confirm';note();scrollTo(0,0)
 }
 function hook(id,fn){
  $(id).onclick=async()=>{const b=$(id);b.disabled=true;note();try{await fn()}catch(e){note(e.message,true)}finally{b.disabled=false}}
@@ -42,6 +56,7 @@ async function openKey(a,pw){
  }catch{throw Error('Wrong password or invalid backup.')}
 }
 function render(){
+ proof24=null;$('assetBal24').textContent='—';scanned24=null;
  $('accounts').replaceChildren(...list.map(a=>new Option((a.device?'◆ ':'')+a.label+' · '+a.address.slice(-6),a.address)));
  if(!current){page('create');return}
  localStorage.selected=current.address;$('accounts').value=current.address;page('home');$('balance').textContent='—';$('tag').textContent=current.address.slice(0,10)+'…'+current.address.slice(-8);
@@ -132,15 +147,15 @@ $('attest').hidden=!window.MSL;
 hook('attest',async()=>{if(!current.device)throw Error('Choose an Android device account.');await copy(await callDevice('evidence',current.device))});
 async function sync(){
  let a=current,s=await state(a);if(a!==current)return;
- $('balance').textContent=format(s.balance);$('tag').textContent='Verified block '+s.height+' · '+s.validators+' validators · '+a.address.slice(-8);
+ proof24=s;paint24();$('tag').textContent='Verified block '+s.height+' · '+s.validators+' validators · '+a.address.slice(-8);
  if(s.person?.Frozen)note('Wallet frozen. Review the recovery status under Direct payments.',true);else if(s.limit.Unlock)note('Payment notice active. Re-enter the same transfer at block '+s.limit.Unlock+'.');const el=$('history');el.replaceChildren();
- for(const t of s.history){
+ for(const t of s.history||[]){
  const row=document.createElement('details'),title=document.createElement('summary'),sub=document.createElement('small'),out=t.From===a.address;
  title.textContent=(out?'Sent −':'Received +')+format(t.Amount)+' MSL';
  sub.textContent='Block '+t.Height+' · '+(out?t.To:t.From)+' · Fee '+format(t.Fee)+' · ID '+t.ID;
  row.className='entry';row.append(title,sub);el.append(row)
  }
- if(!s.history.length)el.textContent='No transfers in the latest 1,000 network payments.'
+ if(!s.history?.length)el.textContent='No transfers in the latest 1,000 network payments.'
 }
 hook('refresh',sync);
 $('scan').onchange=async()=>{
@@ -156,8 +171,9 @@ $('scan').onchange=async()=>{
 hook('review',async()=>{
  const a=current,to=value('recipient').trim(),v=parseAmount(value('amount').trim());
  if(!/^p5[\w-]{43}$/.test(to)||to===a.address||v<=0n||url(bin(to.slice(2).replaceAll('-','+').replaceAll('_','/')))!==to.slice(2))throw Error('Check address and amount.');
- const s=await state(a);if(a!==current)throw Error('Account changed.');
+ const s=await state(a);if(a!==current||screen24!=='out')throw Error('Account or page changed.');
  if(v+BigInt(s.fee)>BigInt(s.balance))throw Error('Insufficient balance including network fee.');
+ if(scanned24&&(s.height<scanned24.start||scanned24.network!==s.net||scanned24.to!==to||scanned24.amount!==String(v)||scanned24.payer!==a.address||s.height>=scanned24.end))throw Error('Checkout expired or changed. Scan again.')
  const l=s.limit,used=l.Day===s.day?BigInt(l.Used):0n;
  if(used+v>10000000000n)throw Error('UTC daily limit exceeded.');
  const enroll=value('guardian').trim(),g=l.Guardian||enroll;
@@ -167,20 +183,20 @@ hook('review',async()=>{
  page('confirm');draft={reviewed:Date.now(),second:localStorage.second,a,to,v:String(v),s,host:localStorage.host,pin:localStorage.pin,g,enroll,release};
  $('multi').hidden=!g;$('request').value=JSON.stringify(['MSL6/approve',s.net,a.address,to,String(v),s.nonce,s.fee,g]);
  $('sign').textContent=large&&!release?'Sign notice only':'Sign and send';
- $('reviewtext').textContent=[enroll?'Permanent second signer · '+g:large&&!release?'Notice only · no debit yet':'Verified payment',s.history.some(t=>t.To===to)?'Recent recipient':'New recipient · confirm independently','Remaining after payment '+format(BigInt(s.balance)-v-BigInt(s.fee))+' MSL','Send '+format(v)+' MSL','Fee '+format(s.fee)+' MSL','From '+a.address,'To '+to,'Network '+s.net,'Nonce '+s.nonce].join('\n\n');$('passlabel').hidden=!!a.device
+ $('reviewtext').textContent=[enroll?'Permanent second signer · '+g:large&&!release?'Notice only · no debit yet':'Verified payment',(s.history||[]).some(t=>t.To===to)?'Recent recipient':'New recipient · confirm independently','Remaining after payment '+format(BigInt(s.balance)-v-BigInt(s.fee))+' MSL','Send '+format(v)+' MSL','Fee '+format(s.fee)+' MSL','From '+a.address,'To '+to,'Network '+s.net,'Nonce '+s.nonce].join('\n\n');if(scanned24)$('reviewtext').textContent='Order '+scanned24.id+' · Verify with merchant\n'+$('reviewtext').textContent;$('passlabel').hidden=!!a.device
 });
 hook('sign',async()=>{
  const d=draft,{a,to,v,s}=d,pass=value('password');$('password').value='';
  if(value('check')!==to.slice(-6))throw Error('Confirm the address.');
  const fresh=await state(a);
- if(d!==draft||a!==current||!validReview13(d,fresh,Date.now(),localStorage))throw Error('Review expired or account details changed. Review the payment again.');
+ if(d!==draft||a!==current||(scanned24&&fresh.height>=scanned24.end)||!validReview13(d,fresh,Date.now(),localStorage))throw Error('Review expired or account details changed. Review the payment again.');
  const fields=[s.net,a.address,to,v,s.nonce,s.fee],msg=JSON.stringify(fields),extra={};
  if(d.g){const reply=JSON.parse(value('answer'));if(await addressOf(bin(reply.key))!==d.g||!await sub.verify(signAlg,await sub.importKey('raw',bin(reply.key),ec,false,['verify']),bin(reply.sig),utf(value('request'))))throw Error('Wrong approval.');
  extra.CoKey=reply.key;extra.CoSig=hex(bin(reply.sig))}
  if(d.enroll){extra.Enroll=d.enroll;extra.Bind=hex(await sign6(a,pass,JSON.stringify(['MSL6/enroll',...fields,d.g])))}
  if(d.release)extra.Release=hex(await sign6(a,pass,JSON.stringify(['MSL6/release',...fields,d.release])))
  const sig=a.device?bin(await callDevice('sign',a.device,msg)):await sub.sign(signAlg,await openKey(a,pass),utf(msg));
- if(d!==draft||a!==current||!validReview13(d,fresh,Date.now(),localStorage)||localStorage.network!==s.net||localStorage.host!==d.host||localStorage.pin!==d.pin)throw Error('Details changed. Review again.');
+ if(d!==draft||a!==current||(scanned24&&fresh.height>=scanned24.end)||!validReview13(d,fresh,Date.now(),localStorage)||localStorage.network!==s.net||localStorage.host!==d.host||localStorage.pin!==d.pin)throw Error('Details changed. Review again.');
  if(!await sub.verify(signAlg,await sub.importKey('raw',bin(a.pub),ec,false,['verify']),sig,utf(msg)))throw Error('Device signature failed.');
  const result=await api('submit',{...extra,Transfer:{from:a.address,to,value:v,nonce:s.nonce,fee:s.fee,Ed:a.pub,signature:hex(sig)}});
  render();note('Queued. Sync to confirm finality. '+result.queued)
@@ -416,3 +432,145 @@ hook('submit22',async()=>{
  reset();$('packet22').value='';note('Queued. Verify the new state before fulfillment. '+result.queued)
 })
 }
+
+// MSL Pay 24. Public data only in invoices and watch mode.
+function paint24(){
+ const hidden=localStorage.hide24==='yes'
+ const amount=hidden?'••••':proof24?format(proof24.balance).replace(/0{1,6}$/,''):'—'
+ $('balance').textContent=$('assetBal24').textContent=amount
+ $('mask24').setAttribute('aria-label',hidden?'Show balance':'Hide balance')
+}
+function stop24(){
+ ++session24
+ if(stream24)stream24.getTracks().forEach(t=>t.stop())
+ stream24=null
+ $('video24').srcObject=null;$('video24').hidden=true;$('view24').hidden=false
+}
+function theme24(){document.documentElement.classList.toggle('light',localStorage.theme24==='light')}
+theme24();paint24()
+hook('theme24',()=>{localStorage.theme24=localStorage.theme24==='light'?'dark':'light';theme24()})
+hook('mask24',()=>{localStorage.hide24=localStorage.hide24==='yes'?'no':'yes';paint24()})
+function form24(restore){
+ $('intro24').hidden=true;$('form24').hidden=false;$('back').hidden=false
+ $('back').textContent=current?'← Back to wallet':'← Back'
+ if(restore){$('restore').focus();note('Paste your encrypted backup and enter the original password above.')}
+ else $('label').focus()
+}
+hook('start24',()=>form24(false));hook('restore24',()=>form24(true))
+for(const [id,target] of Object.entries({toHome24:'home',toAct24:'activity24',asset24:'activity24',toMe24:'profile24',toBiz24:'merchant24',toScan24:'scan24',nodes24:'monitor24',watch24:'watcher24'}))hook(id,()=>page(target))
+for(const [id,target] of Object.entries({net24:'settings',quick24:'receive',wallets24:'manage',update24:'refresh'}))hook(id,()=>$(target).onclick())
+for(const [id,kind] of Object.entries({request24:'request',bill24:'request',alias24:'register',freeze24:'freeze',enroll24:'enroll',repeat24:'schedule'})){
+ hook(id,()=>{ $('p2p22').click();$('kind22').value=kind;$('kind22').onchange()
+ if(kind==='request')$('to22').value=current.address })
+}
+function validAddr24(x){
+ return typeof x==='string'&&/^p5[\w-]{43}$/.test(x)&&url(bin(x.slice(2).replaceAll('-','+').replaceAll('_','/')))===x.slice(2)
+}
+hook('verify24',async()=>{
+ $('stats24').textContent='Checking validator signatures…'
+ try{
+ const a=current,s=await state(a)
+ if(a!==current||screen24!=='monitor24')return
+ $('stats24').textContent=['Verified block '+s.height,s.validators+' validators · Epoch '+s.epoch,'Network '+s.net,'Validator pin '+localStorage.pin,'State root '+s.root].join('\n\n')
+ }catch(e){$('stats24').textContent='Verification unavailable';throw e}
+})
+$('addr24').oninput=()=>{$('watchResult24').textContent='No wallet selected'}
+hook('lookup24',async()=>{
+ const address=value('addr24').trim()
+ if(!validAddr24(address))throw Error('Enter a valid p5 wallet address.')
+ const s=await state({address})
+ if(screen24==='watcher24'&&value('addr24').trim()===address)$('watchResult24').textContent=format(s.balance)+' MSL\nVerified block '+s.height+'\n'+address
+})
+function checkoutFields24(o){
+ if(o.Asset!=='MSL'||o.Status!=='open'||o.Received!=='0'||typeof o.ID!=='string'||!/^([\w-]{8,64}|s21\.[1-9]\d{0,15})$/.test(o.ID)||
+ !validAddr24(o.Address)||!validAddr24(o.Payer)||o.Address===o.Payer||typeof o.Amount!=='string'||!/^\d{1,18}$/.test(o.Amount)||BigInt(o.Amount)<=0n||
+ !Number.isSafeInteger(o.Start)||o.Start<1||!Number.isSafeInteger(o.Expiry)||o.Expiry<=o.Start||o.Expiry-o.Start>100000)throw Error('Expected an open native MSL checkout with valid terms.')
+ if(BigInt(o.Amount)>=2500000000n)throw Error('Mobile checkout supports payments below 25 MSL.')
+ if(!/^[a-f0-9]{64}$/.test(localStorage.network||''))throw Error('Connect your MSL network first.')
+ return ['msl24',localStorage.network,o.ID,o.Address,o.Payer,o.Amount,o.Start,o.Expiry].join(':')
+}
+$('invoice24').oninput=()=>{checkout24=null;$('checkout24').hidden=true}
+hook('show24',async()=>{
+ $('invoice24').oninput()
+ const data=value('invoice24'),o=JSON.parse(data),qr=checkoutFields24(o)
+ await MSLqr.toCanvas($('code24'),qr,{width:480,margin:4})
+ if(data!==value('invoice24')||screen24!=='merchant24')return
+ checkout24=o;$('checkout24').hidden=false;$('code24').scrollIntoView({block:'center'})
+ $('invoiceInfo24').textContent=[o.ID,format(o.Amount)+' MSL','Receive at '+o.Address,'Expected payer '+o.Payer,'Valid through block '+o.Expiry].join('\n')
+ $('paid24').textContent='Confirm settlement with the merchant backend before fulfillment.'
+})
+hook('track24',async()=>{
+ const o=checkout24
+ if(!o)return
+ $('paid24').textContent='Waiting for verified receipts…'
+ try{
+ const s=await state({address:o.Address})
+ if(o!==checkout24)return
+ const rows=(s.history||[]).filter(t=>t.To===o.Address&&t.From===o.Payer&&t.Height>o.Start&&t.Height<=o.Expiry)
+ const paid=rows.reduce((sum,t)=>sum+BigInt(t.Amount),0n)
+ $('paid24').textContent='Verified block '+s.height+' · '+rows.length+' recent matches\n'+format(paid)+' MSL observed\nLimited history. Check /v23/order for final status.'
+ }catch(e){$('paid24').textContent='No proof available';throw e}
+})
+async function route24(raw){
+ stop24()
+ if(typeof raw!=='string'||raw.length>500)throw Error('Invalid QR code.')
+ const [tag,...f]=raw.split(':')
+ if(tag==='msl'&&f.length===1&&validAddr24(f[0])){
+ $('send').click();$('recipient').value=f[0];note('Check the recipient before continuing.');return
+ }
+ if(tag==='msl24'&&f.length===7){
+ const [network,id,to,payer,amount,start,end]=f
+ const o={ID:id,Asset:'MSL',Status:'open',Received:'0',Address:to,Payer:payer,Amount:amount,Start:Number(start),Expiry:Number(end)}
+ if(checkoutFields24(o)!==raw||payer!==current.address)throw Error('Check payer and network.')
+ $('send').click();scanned24={id,network,to,payer,amount,start:o.Start,end:o.Expiry}
+ $('recipient').value=to;$('amount').value=format(amount)
+ note('Order '+id+' · Verify this address independently with the merchant.');return
+ }
+ if(tag==='msl22'&&f.length===5){
+ const [network,to,ref,v,end]=f
+ if(network!==localStorage.network||!validAddr24(to)||!/^\d{1,18}$/.test(v)||!/^\d{1,18}$/.test(ref)||!/^\d{10}$/.test(end)||Number(end)*1000<=Date.now())throw Error('Invalid or expired request.')
+ $('p2p22').click();$('kind22').value='invoice';$('kind22').onchange();$('to22').value=to;$('ref22').value=ref;$('value22').value=format(v);note('Review this request before signing.');return
+ }
+ throw Error('No supported MSL payment code found.')
+}
+function decode24(image,w,h){
+ if(!w||!h)return null
+ const cv=document.createElement('canvas'),scale=Math.min(1,1100/Math.max(w,h))
+ cv.width=w*scale;cv.height=h*scale
+ const ctx=cv.getContext('2d');ctx.drawImage(image,0,0,cv.width,cv.height)
+ return scanMSL(ctx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height)?.data
+}
+$('pic24').onchange=async()=>{
+ stop24();const stamp=session24,file=$('pic24').files[0];$('pic24').value=''
+ try{
+ if(!file||file.size>10000000||!/^image\/(png|jpeg|webp)$/.test(file.type))throw Error('Select a PNG, JPEG or WebP under 10 MB.')
+ const img=new Image();img.src=URL.createObjectURL(file)
+ try{await img.decode();if(session24===stamp)await route24(decode24(img,img.width,img.height))}finally{URL.revokeObjectURL(img.src)}
+ }catch(e){note(e.message,true)}
+}
+hook('camera24',async()=>{
+ stop24();const stamp=session24,v=$('video24')
+ if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera unavailable. Select a QR image below.')
+ const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false})
+ if(stamp!==session24){stream.getTracks().forEach(t=>t.stop());return}
+ stream24=stream;v.srcObject=stream;v.hidden=false;$('view24').hidden=true
+ try{
+ await v.play()
+ for(let i=0;i<180&&stamp===session24;i++){
+ const code=decode24(v,v.videoWidth,v.videoHeight)
+ if(code){await route24(code);return}
+ await new Promise(r=>setTimeout(r,180))
+ }
+ }finally{if(stamp===session24)stop24()}
+})
+window.back24=()=>{
+ if(screen24==='home'||screen24==='create'&&!$('intro24').hidden)return false
+ if(current)page('home');else page('create')
+ return true
+}
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden)return
+ stop24()
+ for(const el of document.querySelectorAll('input[type=password]'))el.value=''
+ if(['export','cosign','confirm'].includes(screen24))window.back24()
+})

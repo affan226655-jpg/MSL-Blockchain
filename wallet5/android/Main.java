@@ -20,11 +20,44 @@ public class Main extends Activity {
  static final int strong=BiometricManager.Authenticators.BIOMETRIC_STRONG;
  ValueCallback<Uri[]> picker;
  CancellationSignal cancel;
+ PermissionRequest camera;
+ long left=-1;
+ boolean unlocking;
+ protected void onStop(){super.onStop();left=SystemClock.elapsedRealtime();}
+ protected void onStart(){
+ super.onStart();
+ if(unlocking||web==null||left>=0&&SystemClock.elapsedRealtime()-left<60000)return;
+ if(!getSystemService(KeyguardManager.class).isDeviceSecure())return;
+ unlocking=true;web.setVisibility(View.INVISIBLE);
+ new BiometricPrompt.Builder(this).setTitle("Unlock MSL Pay")
+ .setAllowedAuthenticators(strong|BiometricManager.Authenticators.DEVICE_CREDENTIAL).build()
+ .authenticate(new CancellationSignal(),getMainExecutor(),new BiometricPrompt.AuthenticationCallback(){
+ public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result){unlocking=false;web.setVisibility(View.VISIBLE);}
+ public void onAuthenticationError(int code,CharSequence msg){finish();}
+ });
+ }
+ boolean videoOnly(PermissionRequest r){
+ return (origin+"index.html").equals(web.getUrl())&&origin.equals(r.getOrigin().toString())&&Arrays.equals(r.getResources(),new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+ }
+ public void onRequestPermissionsResult(int code,String[] names,int[] results){
+ super.onRequestPermissionsResult(code,names,results);
+ if(code!=72||camera==null)return;
+ PermissionRequest r=camera;camera=null;
+ if(results.length==1&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED&&videoOnly(r))r.grant(r.getResources());
+ else r.deny();
+ }
+ public void onBackPressed(){web.evaluateJavascript("window.back24 && window.back24()",v->{if(!"true".equals(v))moveTaskToBack(true);});}
+
  protected void onCreate(Bundle saved){
  super.onCreate(saved);
  getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
  if(Build.VERSION.SDK_INT>=31)getWindow().setHideOverlayWindows(true);
- web=new WebView(this);web.setFilterTouchesWhenObscured(true);web.setBackgroundColor(0xff091424);
+ web=new WebView(this);
+ if(Build.VERSION.SDK_INT>=35)web.setOnApplyWindowInsetsListener((v,insets)->{
+ android.graphics.Insets i=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+ v.setPadding(i.left,i.top,i.right,i.bottom);return WindowInsets.CONSUMED;
+ });
+ web.setFilterTouchesWhenObscured(true);web.setBackgroundColor(0xff091424);
  WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);
  settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
  web.setWebViewClient(new WebViewClient(){
@@ -43,6 +76,12 @@ public class Main extends Activity {
  }
  });
  web.setWebChromeClient(new WebChromeClient(){
+ public void onPermissionRequest(PermissionRequest r){
+ if(!videoOnly(r)||camera!=null){r.deny();return;}
+ if(checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED){r.grant(r.getResources());return;}
+ camera=r;requestPermissions(new String[]{android.Manifest.permission.CAMERA},72);
+ }
+ public void onPermissionRequestCanceled(PermissionRequest r){if(camera==r)camera=null;}
  public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> cb,FileChooserParams params){
  if(picker!=null)picker.onReceiveValue(null);picker=cb;
  Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");

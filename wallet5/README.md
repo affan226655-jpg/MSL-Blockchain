@@ -1,4 +1,14 @@
-# MSL Wallet · Test coins only
+# MSL Pay 24 · Android and browser sandbox
+
+MSL Pay upgrades the existing wallet and keeps its encrypted account format, Android package and network verification. The Android client uses the shared WebView UI, Java and Kotlin security bridge and a Go WebAssembly light client. Keep encrypted backups safe before installing. Do not uninstall an existing wallet to resolve a certificate mismatch. Device keys may be lost permanently.
+
+* Start with Create a wallet or Restore a wallet. Profile → Encrypted backup exports one portable account. Restore requires the encrypted backup or two matching shares, plus the original password. Never send this material to support.
+* Home → Network configures trusted node origins and independently checked fingerprints. No public node is bundled. Until a proof is verified, balance is unavailable. Send takes a wallet address. MSL ID payments supports names, wallet numbers, India–UAE simulation, escrow and guardian actions. No real currency moves.
+* Scan accepts a camera or a QR image. Business displays the active receive address, makes a direct request or accepts an open native MSL invoice JSON from a trusted [v23 backend](../BUSINESS23.md). Only payments below 25 test MSL are supported by the checkout QR. QR fields are untrusted. Verify the merchant, address, exact amount, expiry and network separately. Never paste API keys. The receipt screen counts recent matching incoming credits only. Check the authenticated server order before fulfillment.
+* Profile → Validator monitor verifies a signed header and shows the validator count, block height and state root. Watch mode verifies a public address without adding its keys. No validator signing, swaps, NFC, DApp provider, fiat payouts or live stablecoins are included.
+* Android with a secure device lock asks for device authentication on startup and after at least 60 seconds in the background. Account signing remains separate. Test hardware behavior on a physical device before relying on it.
+* Build the verifier with `bash build-proof.sh` from the repository root. For browser checks run `npm ci --prefix wallet5` and `CHROME=/path/to/chromium node wallet5/pay24.test.cjs`. The Android build script below produces MSL-Pay-24.0.apk. iOS is source only.
+
 
 Read [Direct payments v22](../P2P22.md) before enrolling recovery. The legacy account instructions below apply to the older Send flow. Rebuild proof.wasm with the node release.
 

@@ -19,7 +19,7 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: "Read a wallet address from a QR image."
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Select a wallet QR code."
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_CFBundleDisplayName: MSL Wallet
+        INFOPLIST_KEY_CFBundleDisplayName: MSL Pay
         SWIFT_VERSION: "5.0"
-        CURRENT_PROJECT_VERSION: 60
-        MARKETING_VERSION: "6.0"
+        CURRENT_PROJECT_VERSION: 240
+        MARKETING_VERSION: "24.0"
