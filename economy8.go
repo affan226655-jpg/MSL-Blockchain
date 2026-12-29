@@ -109,7 +109,8 @@ func (s Snapshot5) audit8() (uint64, bool) {
 		}
 		total += v
 	}
-	return liquid, total <= cap8 && cap8-total == s.Ledger.Burn && s.Ledger.Burn == s.Reg.Burned && s.Eco.Released <= 35*crore8 && s.Eco.Funds["validator"] == 35*crore8-s.Eco.Released && s.Eco.Vested <= 5*crore8 && s.Eco.Funds["teamLocked"] == 5*crore8-s.Eco.Vested
+	total, validPo := s.PoES.audit(total)
+	return liquid, validPo && total <= cap8 && cap8-total == s.Ledger.Burn && s.Ledger.Burn == s.Reg.Burned && s.Eco.Released <= 35*crore8 && s.Eco.Funds["validator"] == 35*crore8-s.Eco.Released && s.Eco.Vested <= 5*crore8 && s.Eco.Funds["teamLocked"] == 5*crore8-s.Eco.Vested
 }
 func (e Economy8) rate8() int {
 	if e.Emergency || e.Last-e.Start < year8 || e.Funds["validator"]+e.Funds["future"] < 300000*unit8 {
@@ -164,14 +165,14 @@ func (s *Snapshot5) pay8(before Snapshot5, r *ab.RequestFinalizeBlock) {
 	for _, m := range before.Members {
 		k := sha256.Sum256(m.Validator)
 		for _, v := range r.DecidedLastCommit.Votes {
-			if v.BlockIdFlag == pb.BlockIDFlagCommit && equalBytes(k[:20], v.Validator.Address) && !g.Stats[m.Account].Evidence {
+			if v.BlockIdFlag == pb.BlockIDFlagCommit && equalBytes(k[:20], v.Validator.Address) && s.poRewardable(m.Account) && !g.Stats[m.Account].Evidence {
 				active = append(active, m.Account)
 				break
 			}
 		}
 	}
 	for _, c := range before.Reg.Queue {
-		if c.Review != "" && s.qualified7(c) && !g.Stats[c.Member.Account].Evidence {
+		if c.Review != "" && s.poObserver(c) && s.qualified7(c) && !g.Stats[c.Member.Account].Evidence {
 			standby = append(standby, c.Member.Account)
 		}
 	}
@@ -186,7 +187,11 @@ func (s *Snapshot5) pay8(before Snapshot5, r *ab.RequestFinalizeBlock) {
 			if (uint64(i)+uint64(r.Height))%l < total%l {
 				n++
 			}
-			s.credit8(id, n)
+			liquid := n
+			if s.poLive() {
+				liquid = s.PoES.Operators[id].earn(n, s.PoES.Sequence, r.Height, s.Reg.Now)
+			}
+			s.credit8(id, liquid)
 			v := g.Stats[id]
 			v.Earned += n
 			g.Stats[id] = v

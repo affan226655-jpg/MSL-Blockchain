@@ -1,3 +1,4 @@
+mod poes;
 #[cfg(not(test))] mod storage9;
 // MSL uses decimal strings at the API boundary and integer base units internally.
 const MAX_MONEY: u64 = 999_999_999_999_999_999;

@@ -37,9 +37,10 @@ func (c Change5) message(net string) []byte {
 }
 
 type Item5 struct {
-	P2P                          *Action22 `json:",omitempty"`
-	Pay                          *Action15 `json:",omitempty"`
-	Certificate                  *Cert11   `json:",omitempty"`
+	PoES                         *PoProposal `json:",omitempty"`
+	P2P                          *Action22   `json:",omitempty"`
+	Pay                          *Action15   `json:",omitempty"`
+	Certificate                  *Cert11     `json:",omitempty"`
 	Budget                       *Plan8
 	Pulse                        *Pulse7
 	Transfer                     *Transfer
@@ -49,6 +50,7 @@ type Item5 struct {
 }
 type Payment5 = light6.Payment
 type Snapshot5 struct {
+	PoES      *PoState  `json:",omitempty"`
 	People    *People22 `json:",omitempty"`
 	Pay       *Book15   `json:",omitempty"`
 	Plan      *Plan11   `json:",omitempty"`
@@ -104,6 +106,15 @@ func (s Snapshot5) apply(raw []byte, h int64) (Snapshot5, *ab.ValidatorUpdate, e
 	return s.applyBody11(m, h)
 }
 func (s Snapshot5) applyBody11(m Item5, h int64) (Snapshot5, *ab.ValidatorUpdate, error) {
+	if m.PoES != nil {
+		if !bytes.Equal(enc(m), enc(Item5{PoES: m.PoES})) {
+			return s, nil, denied
+		}
+		return s.proposePo(*m.PoES)
+	}
+	if s.restrictPo(m) {
+		return s, nil, denied
+	}
 	if m.P2P != nil {
 		v, e := s.apply22(m, h)
 		return v, nil, e
@@ -194,11 +205,16 @@ func (s Snapshot5) applyBody11(m Item5, h int64) (Snapshot5, *ab.ValidatorUpdate
 	if len(c.Votes) < quor(len(s.Members)) {
 		return s, nil, denied
 	}
+	nextPo, ok := s.membershipPo(c, h)
+	if !ok {
+		return s, nil, denied
+	}
 	if c.Review != "" {
 		v := s.Reg.Queue[id]
 		if !c.Add || !validReview7(c.Review) || v.Review != "" || s.Reg.Owners[c.Review] != "" && s.Reg.Owners[c.Review] != id {
 			return s, nil, denied
 		}
+		s.PoES = nextPo
 		s.Reg.Owners = maps.Clone(s.Reg.Owners)
 		if s.Reg.Owners == nil {
 			s.Reg.Owners = map[string]string{}
@@ -223,6 +239,7 @@ func (s Snapshot5) applyBody11(m Item5, h int64) (Snapshot5, *ab.ValidatorUpdate
 			s.event7("Replacement " + c.Swap[:12])
 		}
 	}
+	s.PoES = nextPo
 	s.Members = list
 	s.Version++
 	s.WaitUntil = h + 3
@@ -274,6 +291,7 @@ func (a *App5) FinalizeBlock(_ context.Context, r *ab.RequestFinalizeBlock) (*ab
 	out := new(ab.ResponseFinalizeBlock)
 	a.records211 = map[string][]byte{}
 	s.begin7(r)
+	s.beginPo(r)
 	s.Day = max(s.Day, r.Time.Unix()/86400)
 	for i := 0; i < len(r.Txs); {
 		if next, n := s.batch6(r.Txs[i:], r.Height); n > 0 {
@@ -317,6 +335,7 @@ func (a *App5) FinalizeBlock(_ context.Context, r *ab.RequestFinalizeBlock) (*ab
 	s.tick22(r.Height)
 	s.close211(r.Height, a.records211)
 	s.pay8(a.state, r)
+	s.closePo()
 	s.advance11(a.state, r.Height)
 	if _, ok := s.audit8(); !ok {
 		return nil, denied
@@ -353,6 +372,12 @@ func (a *App5) Commit(context.Context, *ab.RequestCommit) (*ab.ResponseCommit, e
 	return &ab.ResponseCommit{}, nil
 }
 func (a *App5) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method == "GET" && r.URL.Path == "/v37/poes" {
+		s := a.view11()
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(enc(s.reportPo()))
+		return
+	}
 	if strings.HasPrefix(r.URL.Path, "/v23/") {
 		a.api23(w, r)
 		return

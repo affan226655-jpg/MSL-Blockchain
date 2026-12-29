@@ -114,6 +114,12 @@ func (s Snapshot5) best7() string {
 	best := ""
 	var count int64
 	for id, c := range s.Reg.Queue {
+		if s.poLive() {
+			o := s.PoES.Operators[c.Member.Account]
+			if !s.poObserver(c) || o.Reserve < s.PoES.floor(o) || s.Reg.Now-o.Observed < 90*poDay {
+				continue
+			}
+		}
 		if c.Review == "" || !s.qualified7(c) || s.Reg.Stats[c.Member.Account].Evidence {
 			continue
 		}
