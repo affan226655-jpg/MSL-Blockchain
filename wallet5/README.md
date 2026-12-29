@@ -1,5 +1,7 @@
 # MSL Pay 28 · Android and browser sandbox
 
+Android 28.1 allows screenshots and screen recording throughout the app, including recovery screens. Avoid capturing or sharing passwords, backups or recovery shares. Device policies can still restrict capture.
+
 MSL Pay upgrades the existing wallet and keeps its encrypted account format, Android package and network verification. The Android client uses the shared WebView UI, Java and Kotlin security bridge and a Go WebAssembly light client. Keep encrypted backups safe before installing. Do not uninstall an existing wallet to resolve a certificate mismatch. Device keys may be lost permanently.
 
 * Start with Create a wallet or Restore a wallet. Profile → Encrypted backup exports one portable account. Restore requires the encrypted backup or two matching shares, plus the original password. Never send this material to support.

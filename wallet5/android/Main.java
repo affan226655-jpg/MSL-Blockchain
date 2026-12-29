@@ -50,7 +50,6 @@ public class Main extends Activity {
 
  protected void onCreate(Bundle saved){
  super.onCreate(saved);
- getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
  if(Build.VERSION.SDK_INT>=31)getWindow().setHideOverlayWindows(true);
  web=new WebView(this);
  if(Build.VERSION.SDK_INT>=35)web.setOnApplyWindowInsetsListener((v,insets)->{
