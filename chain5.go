@@ -24,6 +24,7 @@ import (
 
 type Ballot5 struct{ Key, Signature []byte }
 type Change5 struct {
+	Admission    *Admission38 `json:",omitempty"`
 	Review, Swap string
 	Epoch        int
 	Add          bool
@@ -67,6 +68,7 @@ type Snapshot5 struct {
 	Limits    map[string]light6.Limit
 }
 type App5 struct {
+	detector     detector38
 	records211   map[string][]byte
 	lastBlock211 time.Time
 	peerClient14 *http.Client
@@ -205,9 +207,16 @@ func (s Snapshot5) applyBody11(m Item5, h int64) (Snapshot5, *ab.ValidatorUpdate
 	if len(c.Votes) < quor(len(s.Members)) {
 		return s, nil, denied
 	}
+	if !s.admit38(c, h) {
+		return s, nil, denied
+	}
 	nextPo, ok := s.membershipPo(c, h)
 	if !ok {
 		return s, nil, denied
+	}
+	if c.Admission != nil {
+		account := s.Reg.Queue[c.Admission.Candidate].Member.Account
+		nextPo.Operators[account].Identity = c.Admission.Identity
 	}
 	if c.Review != "" {
 		v := s.Reg.Queue[id]
@@ -360,6 +369,7 @@ func (a *App5) Commit(context.Context, *ab.RequestCommit) (*ab.ResponseCommit, e
 	}
 	a.records211 = nil
 	a.lastBlock211 = time.Now()
+	a.detector.observe(a.state, a.pending)
 	a.previous = a.state
 	a.state = a.pending
 	if a.state.Height%64 == 0 {
@@ -372,6 +382,10 @@ func (a *App5) Commit(context.Context, *ab.RequestCommit) (*ab.ResponseCommit, e
 	return &ab.ResponseCommit{}, nil
 }
 func (a *App5) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method == "GET" && r.URL.Path == "/v38/monitor" {
+		a.report38(w)
+		return
+	}
 	if r.Method == "GET" && r.URL.Path == "/v37/poes" {
 		s := a.view11()
 		w.Header().Set("Content-Type", "application/json")
@@ -528,7 +542,7 @@ func chainCLI(dir string) {
 		}
 		c.Add = args[5] == "add" || args[5] == "review"
 		if args[5] == "review" || args[5] == "swap" {
-			if len(args) != 9 || !validReview7(args[8]) {
+			if (len(args) != 9 && len(args) != 10) || !validReview7(args[8]) {
 				panic("missing reviewed digest")
 			}
 			if args[5] == "review" {
@@ -539,6 +553,16 @@ func chainCLI(dir string) {
 		}
 		epoch, e := strconv.Atoi(args[6])
 		must(e)
+		offset := 8
+		if c.Review != "" || c.Swap != "" {
+			offset++
+		}
+		if len(args) == offset+1 {
+			c.Admission = new(Admission38)
+			must(read(args[offset], c.Admission))
+		} else if len(args) != offset {
+			panic("unexpected arguments")
+		}
 		c.Epoch = epoch
 		c.Votes = []Ballot5{{k.Admin.Public().(ed25519.PublicKey), (VotingKey{Ed: k.Admin, Seed: k.Seed}).sign(c.message(f.net()))}}
 		must(persist(args[7], c))

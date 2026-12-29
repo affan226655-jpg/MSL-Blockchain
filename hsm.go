@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/asn1"
 	"errors"
 	p "github.com/miekg/pkcs11"
+	"io"
 	"os"
 	"strings"
+	"syscall"
 )
 
 // PKCS #11 v3 mechanism identifiers, absent from the binding's older headers.
@@ -21,7 +24,8 @@ type token struct {
 
 func openToken() (*token, error) {
 	mod, label := os.Getenv("MSL_MODULE"), os.Getenv("MSL_TOKEN")
-	pin, e := os.ReadFile(os.Getenv("MSL_PIN_FILE"))
+	pin, e := readPIN38(os.Getenv("MSL_PIN_FILE"))
+	defer clear(pin)
 	if e != nil || mod == "" || label == "" || len(pin) == 0 {
 		return nil, errors.New("missing PKCS11 configuration")
 	}
@@ -105,7 +109,51 @@ func (t *token) sign(data []byte) ([]byte, error) {
 	return t.ctx.Sign(t.s, data)
 }
 func (t *token) check(pub []byte) bool {
+	if !t.protected38() {
+		return false
+	}
 	m := random(32)
 	sig, e := t.sign(m)
 	return e == nil && len(pub) == 32 && ed25519.Verify(pub, m, sig)
+}
+
+// Reject keys with unknown provenance, including keys made nonexportable only after import.
+func (t *token) protected38() bool {
+	checks := []uint{p.CKA_TOKEN, p.CKA_PRIVATE, p.CKA_SIGN, p.CKA_LOCAL, p.CKA_SENSITIVE, p.CKA_ALWAYS_SENSITIVE, p.CKA_NEVER_EXTRACTABLE, p.CKA_EXTRACTABLE}
+	var req []*p.Attribute
+	for _, attr := range checks {
+		req = append(req, p.NewAttribute(attr, nil))
+	}
+	got, e := t.ctx.GetAttributeValue(t.s, t.key, req)
+	if e != nil || len(got) != len(checks) {
+		return false
+	}
+	for i, a := range got {
+		want := byte(1)
+		if checks[i] == p.CKA_EXTRACTABLE {
+			want = 0
+		}
+		if a == nil || a.Type != checks[i] || len(a.Value) != 1 || a.Value[0] != want {
+			return false
+		}
+	}
+	return true
+}
+func readPIN38(path string) ([]byte, error) {
+	fd, e := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	if e != nil {
+		return nil, e
+	}
+	f := os.NewFile(uintptr(fd), path)
+	defer f.Close()
+	st, e := f.Stat()
+	if e != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0077 != 0 || st.Size() > 4096 {
+		return nil, errors.New("require owner-only PIN file")
+	}
+	b, e := io.ReadAll(io.LimitReader(f, 4097))
+	if e != nil || len(b) > 4096 || len(bytes.TrimRight(b, "\r\n")) == 0 {
+		clear(b)
+		return nil, errors.New("invalid PIN file")
+	}
+	return b, nil
 }

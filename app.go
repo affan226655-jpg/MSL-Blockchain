@@ -242,6 +242,12 @@ func main() {
 		mirrorCLI12(dir)
 	case "network-info":
 		fmt.Println(string(enc(networkIdentity(Snapshot5{Network: load5(dir).net()}))))
+	case "shadow-key38", "shadow-invite38", "shadow-open38":
+		inviteCLI38(os.Args)
+	case "shadow38":
+		shadowCLI38(os.Args)
+	case "admission-message":
+		admissionCLI38(os.Args)
 	case "poes-preflight", "poes-message", "poes-signals":
 		poCLI(os.Args)
 	case "inspect11", "certify11", "verify11":

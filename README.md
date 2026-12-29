@@ -1,5 +1,7 @@
 # Mythical System Labs · MSL Pay 36 sandbox
 
+[Core 38 • Validator protection and private committee rehearsal](SECURITY38.md)
+
 [Core 37 • PoES v3 sandbox rules and release gates](POES37.md)
 
 [MSL Pay 36 wallet and merchant guide](PAY36.md) · Test coins only.

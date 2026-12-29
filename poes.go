@@ -29,6 +29,7 @@ const (
 )
 
 type PoPolicy struct {
+	Reviewers                 *Reviewers38 `json:",omitempty"`
 	Floor                     uint64
 	Exposure                  uint64 // model profit, denominated in base units
 	Enforcement, Value, Slash uint32 // basis points
@@ -56,6 +57,7 @@ type PoLot struct {
 	Tier                uint32
 }
 type PoOperator struct {
+	Identity                           string `json:",omitempty"`
 	Owner, Key                         string
 	Start, End, Exit, Observed         int64
 	Tier                               uint32
@@ -94,7 +96,7 @@ func (p *PoState) copy() *PoState {
 }
 func (s Snapshot5) poLive() bool { return s.PoES != nil && s.PoES.Since > 0 }
 func (p PoPolicy) valid() bool {
-	return p.Floor > 0 && p.Floor <= crore8 && p.Exposure > 0 && p.Exposure <= cap8 && p.Enforcement <= 10000 && p.Value <= 10000 && p.Slash >= 5000 && p.Slash <= 10000 && validReview7(p.Manifest) && validReview7(p.CodeHash)
+	return p.Reviewers.valid() && p.Floor > 0 && p.Floor <= crore8 && p.Exposure > 0 && p.Exposure <= cap8 && p.Enforcement <= 10000 && p.Value <= 10000 && p.Slash >= 5000 && p.Slash <= 10000 && validReview7(p.Manifest) && validReview7(p.CodeHash)
 }
 func (s Snapshot5) proposePo(p PoProposal) (Snapshot5, *ab.ValidatorUpdate, error) {
 	bad := func() (Snapshot5, *ab.ValidatorUpdate, error) { return s, nil, denied }
@@ -106,12 +108,22 @@ func (s Snapshot5) proposePo(p PoProposal) (Snapshot5, *ab.ValidatorUpdate, erro
 	if old == nil {
 		old = &PoState{Operators: map[string]*PoOperator{}, Cases: map[string]PoCase{}}
 	}
+	if old.Policy.Reviewers != nil && p.Policy.Reviewers == nil {
+		return bad()
+	}
 	if old.Pending != nil || p.Sequence != old.Sequence+1 || len(p.Owners) != n {
 		return bad()
 	}
 	allowed := map[string]Founder{}
 	owners := map[string]bool{}
 	for _, m := range s.Members {
+		if p.Policy.Reviewers != nil {
+			for _, key := range p.Policy.Reviewers.Keys {
+				if equalBytes(key, m.Admin) || equalBytes(key, m.Validator) || equalBytes(key, m.Duty) {
+					return bad()
+				}
+			}
+		}
 		id := m.Account
 		owner := p.Owners[id]
 		if !validReview7(owner) || owners[owner] || p.Tiers[id] > 4 {
