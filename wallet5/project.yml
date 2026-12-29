@@ -21,5 +21,5 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_CFBundleDisplayName: MSL Pay
         SWIFT_VERSION: "5.0"
-        CURRENT_PROJECT_VERSION: 240
-        MARKETING_VERSION: "24.0"
+        CURRENT_PROJECT_VERSION: 280
+        MARKETING_VERSION: "28.0"

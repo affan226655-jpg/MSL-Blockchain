@@ -15,8 +15,11 @@ function callDevice(op,key,msg=''){
 window.deviceResult=(ok,s)=>{const w=waiting;waiting=null;if(w)ok?w.resolve(s):w.reject(Error(s))};
 function note(text='',bad=false){$('status').textContent=text;$('status').className=bad?'bad':''}
 let screen24,stream24,session24=0,proof24,checkout24,scanned24
+const lab28={host:'https://msl-pay-testnet-28.resilientdot128.chatgpt.site',network:'da772e68752bafc3dc248fc5dc889a288ab20bc27b2219fbb361e3b715185e3b',pin:'485799f1ef4b7d05d3c3ce6d1998401c217ac57cd8b38dbeea7c9f99408c639b',second:''}
+let snapshot28,polling28=false
+if(!localStorage.host&&!localStorage.network&&!localStorage.pin&&(native||location.protocol==='chrome-extension:'))Object.assign(localStorage,lab28)
 function page(id){
- stop24();screen24=id
+ stop24();screen24=id; if(id==="home")refresh28()
  const home=id==='home',intro=id==='create'&&!current
  $('selector24').hidden=!current||!home
  $('intro24').hidden=!intro;$('form24').hidden=intro
@@ -56,7 +59,7 @@ async function openKey(a,pw){
  }catch{throw Error('Wrong password or invalid backup.')}
 }
 function render(){
- proof24=null;$('assetBal24').textContent='—';scanned24=null;
+ $('output28').textContent='';proof24=null;$('assetBal24').textContent='—';scanned24=null;
  $('accounts').replaceChildren(...list.map(a=>new Option((a.device?'◆ ':'')+a.label+' · '+a.address.slice(-6),a.address)));
  if(!current){page('create');return}
  localStorage.selected=current.address;$('accounts').value=current.address;page('home');$('balance').textContent='—';$('tag').textContent=current.address.slice(0,10)+'…'+current.address.slice(-8);
@@ -107,7 +110,7 @@ async function api(path,data){
  if(!host)throw Error('Set a node in Network first.');
  const opts={redirect:'error',credentials:'omit',cache:'no-store'};
  if(data)Object.assign(opts,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
  try{
  const r=await fetch(host+'/v5/'+path,{...opts,signal:controller.signal});
  if(!r.ok)throw Error('Node returned '+r.status+'. Sync and check history before retrying.');
@@ -125,7 +128,7 @@ async function state(a){
  if(!window.verifyMSL)await (loading??=startProof());
  const cache='verified:'+net,floor=JSON.parse(localStorage[cache]||'{"height":0}');
  const all=await Promise.all([host,second].filter(Boolean).map(async origin=>{
- const c=new AbortController(),timer=setTimeout(()=>c.abort(),12000);
+ const c=new AbortController(),timer=setTimeout(()=>c.abort(),25000);
  try{
  const r=await fetch(origin+'/v6/proof?id='+encodeURIComponent(a.address),{signal:c.signal,credentials:'omit',cache:'no-store',redirect:'error'});
  if(!r.ok||Number(r.headers.get('content-length'))>4194304)throw Error('Proof unavailable. Sync again.');
@@ -147,13 +150,20 @@ $('attest').hidden=!window.MSL;
 hook('attest',async()=>{if(!current.device)throw Error('Choose an Android device account.');await copy(await callDevice('evidence',current.device))});
 async function sync(){
  let a=current,s=await state(a);if(a!==current)return;
+ if(proof24&&s.net===proof24.net&&s.height<proof24.height)return
+ if(proof24&&s.history?.[0]?.ID&&s.history[0].ID!==proof24.history?.[0]?.ID){
+ $('output28').textContent=(s.history[0].To===a.address?'Received ':'Sent ')+format(s.history[0].Amount)+' MSL · Block '+s.history[0].Height
+ $('output28').className='confirmed28'
+ }
  proof24=s;paint24();$('tag').textContent='Verified block '+s.height+' · '+s.validators+' validators · '+a.address.slice(-8);
  if(s.person?.Frozen)note('Wallet frozen. Review the recovery status under Direct payments.',true);else if(s.limit.Unlock)note('Payment notice active. Re-enter the same transfer at block '+s.limit.Unlock+'.');const el=$('history');el.replaceChildren();
  for(const t of s.history||[]){
  const row=document.createElement('details'),title=document.createElement('summary'),sub=document.createElement('small'),out=t.From===a.address;
  title.textContent=(out?'Sent −':'Received +')+format(t.Amount)+' MSL';
  sub.textContent='Block '+t.Height+' · '+(out?t.To:t.From)+' · Fee '+format(t.Fee)+' · ID '+t.ID;
- row.className='entry';row.append(title,sub);el.append(row)
+ row.className='entry';const btn=document.createElement('button')
+ btn.textContent='Copy receipt';btn.onclick=()=>copy(JSON.stringify({network:s.net,verifiedAtBlock:s.height,transfer:t}))
+ row.append(title,sub,btn);el.append(row)
  }
  if(!s.history?.length)el.textContent='No transfers in the latest 1,000 network payments.'
 }
@@ -332,7 +342,7 @@ hook('migrate22',async()=>{
 })
 hook('save22',()=>notebook(true));hook('read22',()=>notebook(false))
 async function query(path){
- const r=await fetch(localStorage.host+'/v22/'+path,{credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(9000)})
+ const r=await fetch(localStorage.host+'/v22/'+path,{credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(25000)})
  if(!r.ok)throw Error('Network lookup failed. Check account and node.')
  return r.json()
 }
@@ -573,4 +583,71 @@ document.addEventListener('visibilitychange',()=>{
  stop24()
  for(const el of document.querySelectorAll('input[type=password]'))el.value=''
  if(['export','cosign','confirm'].includes(screen24))window.back24()
+})
+
+function onLab28(){return ['host','network','pin'].every(k=>localStorage[k]===lab28[k])}
+async function refresh28(){
+ if(!current||!onLab28()||polling28||document.hidden||!['home','activity24'].includes(screen24))return
+ polling28=true
+ const a=current
+ try{await sync()}catch{if(a===current&&onLab28())$('tag').textContent=proof24?'Sync delayed · last verified block '+proof24.height:'Offline · balance unverified'}
+ finally{polling28=false}
+}
+setInterval(refresh28,30000)
+document.addEventListener('visibilitychange',refresh28)
+hook('default28',async()=>{
+ Object.assign(localStorage,lab28);render()
+})
+function translate28(){
+ const hi=localStorage.lang28==='hi'
+ document.documentElement.lang=hi?'hi':'en'
+ $('lang28').textContent=hi?'English':'हिन्दी'
+ for(const [key,en,hindi] of [
+ ['claim28','Claim 100 MSL','100 MSL लें'],['explore28','Explorer','एक्सप्लोरर'],['send','Send','भेजें'],['receive','Receive','प्राप्त करें'],['request24','Request','अनुरोध'],['repeat24','Schedule','शेड्यूल'],['toHome24','Home','होम'],['toAct24','Activity','लेनदेन'],['toBiz24','Business','व्यापार'],['toMe24','Profile','प्रोफ़ाइल'],['toScan24','Scan','स्कैन'],['hint28','Use free test coins. No real funds.','सिर्फ़ टेस्ट कॉइन। इनकी असली कीमत नहीं है।']]){
+ const b=$(key),text=hi?hindi:en
+ if(b.firstElementChild?.tagName.toLowerCase()==='svg')b.lastChild.textContent=text
+ else b.textContent=text
+ }
+}
+translate28()
+hook('lang28',()=>{localStorage.lang28=localStorage.lang28==='hi'?'en':'hi';translate28()})
+async function gateway28(path,data){
+ const opt={cache:'no-store',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(25000)}
+ if(data)Object.assign(opt,{method:'POST',body:JSON.stringify(data),headers:{'Content-Type':'application/json'}})
+ const r=await fetch(lab28.host+path,opt),x=await r.json()
+ if(!r.ok)throw Error(x.error||'Testnet unavailable')
+ return x
+}
+hook('claim28',async()=>{
+ const a=current
+ if(!onLab28())throw Error('Choose the MSL public testnet in Network first.')
+ $('output28').textContent='Requesting test coins…'
+ try{
+ const x=await gateway28('/claim',{address:a.address})
+ if(a===current)$('output28').textContent=x.message
+ }catch(e){if(a===current)$('output28').textContent=e.message+' · Check Activity before retrying.'}
+})
+async function explorer28(){
+ const s=await gateway28('/status')
+ if(s.network!==lab28.network||s.pin!==lab28.pin)throw Error('Wrong network.')
+ snapshot28=s
+ $('stats28').textContent=s.height?[s.live?'Online':'Offline · last snapshot','Block '+s.height+' · '+s.nodes.filter(n=>n.power>0&&n.height>=s.height-1).length+' validators',s.tps+' recent TPS · '+format(s.fee)+' MSL fee',new Date(s.updated).toLocaleString()].join('\n'):'Network offline'
+ $('list28').replaceChildren()
+ for(const t of s.payments?.slice(0,12)||[]){
+ const b=document.createElement('button');b.className='row';b.textContent='#'+t.Height+' · '+format(t.Amount)+' MSL · '+t.ID.slice(0,8)+'…'
+ b.onclick=()=>{$('query28').value=t.ID;$('search28').click()};$('list28').append(b)
+ }
+}
+hook('explore28',()=>{page('explorer28');$('details28').textContent='';return explorer28()})
+hook('reload28',explorer28)
+hook('search28',async()=>{
+ const q=value('query28').trim(),s=snapshot28
+ if(!s)throw Error('Refresh first.')
+ if(validAddr24(q)){
+ if(!onLab28())throw Error('Select the MSL public testnet first.')
+ const x=await state({address:q});$('details28').textContent='Verified block '+x.height+' · '+format(x.balance)+' MSL\n'+q
+ }else{
+ const item=s.blocks?.find(b=>String(b.h)===q)||s.payments?.find(t=>t.ID===q)
+ $('details28').textContent=item?JSON.stringify(item,null,2):'No match in recent history.'
+ }
 })

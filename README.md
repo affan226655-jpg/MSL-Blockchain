@@ -1,4 +1,6 @@
-# Mythical System Labs · MSL Pay 24 sandbox
+# Mythical System Labs · MSL Pay 28 sandbox
+
+[MSL Pay 28 testnet guide](TESTNET28.md) · [Explorer and faucet](https://msl-pay-testnet-28.resilientdot128.chatgpt.site) · Sandbox funds only.
 
 [MSL Pay 24 Android and extension](wallet5/README.md) offers QR payments, a v23 merchant checkout screen and verified read-only wallet and network views. Test coins only.
 

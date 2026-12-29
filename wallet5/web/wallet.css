@@ -68,3 +68,12 @@ footer{font-size:10px}
 canvas{max-width:100%!important;width:min(100%,320px)!important;height:auto!important;scroll-margin-block:100px;image-rendering:pixelated}
 @media(max-width:365px){main{padding-inline:13px}.row{font-size:14px}header b{font-size:20px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#lab28{background:linear-gradient(120deg,var(--panel),var(--hint));padding:15px;border-radius:18px;margin:12px 0}
+#lab28 .line{gap:8px;justify-content:space-between}
+#lab28 button{margin:0;border-radius:12px;color:var(--ink);background:var(--panel);border:1px solid var(--edge);min-height:44px;padding:9px 12px}
+#lab28 #claim28{background:#85f2ce;color:#0c322c;flex:1}
+#lab28 #lang28{min-height:34px;padding:4px 10px}
+#lab28 p{font-size:13px;margin:6px 0 12px}
+#lab28 p:empty,#details28:empty{display:none}
+#lab28 #output28{margin:10px 0 0;color:var(--mint)}
+.confirmed28{animation:reveal .3s ease-out}
