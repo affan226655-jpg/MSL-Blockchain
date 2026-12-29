@@ -23,7 +23,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .ico{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 p,label,.empty,#help22,#personal22 label,#personal22 details,.entry small,#history{color:var(--sub)}
 #personal22 summary,#status,small{color:var(--mint)}
-#status.bad{color:#ff846f;position:sticky;bottom:96px;z-index:3}
+#status.bad{color:#ff846f;position:static}
 #status:not(:empty){padding:13px;background:var(--panel);border:1px solid var(--edge);border-radius:14px;max-height:28vh;overflow:auto}
 #intro24{text-align:center}
 .coin{width:min(100%,370px);height:min(36vh,310px);display:block;margin:1vh auto 2vh;background:radial-gradient(ellipse,#456ef94d,transparent 70%);animation:float 6s ease-in-out infinite}
@@ -77,3 +77,10 @@ canvas{max-width:100%!important;width:min(100%,320px)!important;height:auto!impo
 #lab28 p:empty,#details28:empty{display:none}
 #lab28 #output28{margin:10px 0 0;color:var(--mint)}
 .confirmed28{animation:reveal .3s ease-out}
+
+#check,#confirm22{font-family:monospace;letter-spacing:.12em}
+#approval282 button{width:100%}
+#submit22{background:#2159e8;color:white}
+#status:empty{display:none}
+#status,#check,#confirm22,#summary22{scroll-margin-block:24px 120px}
+input[type=file]{max-width:100%;overflow:hidden}

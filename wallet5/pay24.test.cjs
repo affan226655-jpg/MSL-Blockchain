@@ -50,6 +50,10 @@ server.listen(0,'127.0.0.1',async()=>{
  assert.equal(await p.inputValue('#recipient'),o.Address)
  await p.click('#review');await p.waitForSelector('#status.bad')
  assert.equal(await p.isVisible('#confirm'),false)
+ assert.equal(await p.evaluate(()=>getComputedStyle(document.querySelector('#status')).position),'static')
+ await p.click('#back');await p.click('#p2p22')
+ assert.equal(await p.isVisible('#sign22'),false)
+ assert.equal(await p.isVisible('#submit22'),false)
  assert.deepEqual(errors,[])
  console.log('PASS creation, QR scan, two-share recovery, mobile tabs, requests, schedules, merchant QR and offline rejection')
  }catch(e){console.error(e);process.exitCode=1}finally{if(browser)await browser.close();server.close()}

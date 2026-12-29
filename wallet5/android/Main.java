@@ -52,7 +52,12 @@ public class Main extends Activity {
  super.onCreate(saved);
  if(Build.VERSION.SDK_INT>=31)getWindow().setHideOverlayWindows(true);
  web=new WebView(this);
- if(Build.VERSION.SDK_INT>=35)web.setOnApplyWindowInsetsListener((v,insets)->{
+ // Keep the WebView viewport itself inside system bars, including while scrolling.
+ android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
+ frame.setBackgroundColor(0xff091424);
+ frame.addView(web,new android.widget.FrameLayout.LayoutParams(-1,-1));
+ getWindow().setDecorFitsSystemWindows(false);
+ frame.setOnApplyWindowInsetsListener((v,insets)->{
  android.graphics.Insets i=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
  v.setPadding(i.left,i.top,i.right,i.bottom);return WindowInsets.CONSUMED;
  });
@@ -87,7 +92,7 @@ public class Main extends Activity {
  try{startActivityForResult(i,71);}catch(Exception e){picker.onReceiveValue(null);picker=null;}return true;
  }
  });
- web.addJavascriptInterface(new Bridge(),"MSL");setContentView(web);web.loadUrl(origin+"index.html");
+ web.addJavascriptInterface(new Bridge(),"MSL");setContentView(frame);frame.requestApplyInsets();web.loadUrl(origin+"index.html");
  }
  protected void onActivityResult(int code,int result,Intent data){
  super.onActivityResult(code,result,data);if(code==71&&picker!=null){

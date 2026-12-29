@@ -13,7 +13,17 @@ function callDevice(op,key,msg=''){
  })
 }
 window.deviceResult=(ok,s)=>{const w=waiting;waiting=null;if(w)ok?w.resolve(s):w.reject(Error(s))};
-function note(text='',bad=false){$('status').textContent=text;$('status').className=bad?'bad':''}
+function note(text='',bad=false){
+ const el=$('status');el.textContent=text;el.className=bad?'bad':''
+ if(bad)el.scrollIntoView({block:'center'})
+}
+function confirmRecipient(field,to){
+ const el=$(field),entered=el.value.trim()
+ if(entered===to.slice(-6))return
+ el.focus()
+ throw Error('Check the full address with the recipient. Enter its last 6 characters exactly, including uppercase and lowercase letters.')
+}
+
 let screen24,stream24,session24=0,proof24,checkout24,scanned24
 const lab28={host:'https://msl-pay-testnet-28.resilientdot128.chatgpt.site',network:'da772e68752bafc3dc248fc5dc889a288ab20bc27b2219fbb361e3b715185e3b',pin:'485799f1ef4b7d05d3c3ce6d1998401c217ac57cd8b38dbeea7c9f99408c639b',second:''}
 let snapshot28,polling28=false
@@ -59,6 +69,7 @@ async function openKey(a,pw){
  }catch{throw Error('Wrong password or invalid backup.')}
 }
 function render(){
+ $('balanceLabel').textContent='Balance pending'
  $('output28').textContent='';proof24=null;$('assetBal24').textContent='—';scanned24=null;
  $('accounts').replaceChildren(...list.map(a=>new Option((a.device?'◆ ':'')+a.label+' · '+a.address.slice(-6),a.address)));
  if(!current){page('create');return}
@@ -130,8 +141,16 @@ async function state(a){
  const all=await Promise.all([host,second].filter(Boolean).map(async origin=>{
  const c=new AbortController(),timer=setTimeout(()=>c.abort(),25000);
  try{
- const r=await fetch(origin+'/v6/proof?id='+encodeURIComponent(a.address),{signal:c.signal,credentials:'omit',cache:'no-store',redirect:'error'});
- if(!r.ok||Number(r.headers.get('content-length'))>4194304)throw Error('Proof unavailable. Sync again.');
+ const read=()=>fetch(origin+'/v6/proof?id='+encodeURIComponent(a.address),{signal:c.signal,credentials:'omit',cache:'no-store',redirect:'error'})
+ let r
+ for(let attempt=0;attempt<2;attempt++){
+ try{r=await read();if(![502,503,504].includes(r.status)||attempt)break}
+ catch(e){if(c.signal.aborted||attempt)throw Error('Could not reach the wallet service. Check your connection and retry.')}
+ await new Promise(resolve=>setTimeout(resolve,1200))
+ }
+ if(r.status===429)throw Error('Too many sync requests. Wait a minute and retry.')
+ if(!r.ok)throw Error('Wallet service unavailable ('+r.status+'). Wait for a verified block and retry.')
+ if(Number(r.headers.get('content-length'))>4194304)throw Error('Proof too large.');
  const reader=r.body.getReader(),decoder=new TextDecoder();let raw='',size=0;
  for(;;){const {value,done}=await reader.read();if(done)break;if((size+=value.length)>4194304){c.abort();throw Error('Proof too large.')}raw+=decoder.decode(value,{stream:true})}
  const ok=verifyMSL(raw+decoder.decode(),net,pin,a.address,Math.max(1,floor.height-2));
@@ -155,7 +174,7 @@ async function sync(){
  $('output28').textContent=(s.history[0].To===a.address?'Received ':'Sent ')+format(s.history[0].Amount)+' MSL · Block '+s.history[0].Height
  $('output28').className='confirmed28'
  }
- proof24=s;paint24();$('tag').textContent='Verified block '+s.height+' · '+s.validators+' validators · '+a.address.slice(-8);
+ proof24=s;$('balanceLabel').textContent='Available balance';paint24();$('tag').textContent='Verified block '+s.height+' · '+s.validators+' validators · '+a.address.slice(-8);
  if(s.person?.Frozen)note('Wallet frozen. Review the recovery status under Direct payments.',true);else if(s.limit.Unlock)note('Payment notice active. Re-enter the same transfer at block '+s.limit.Unlock+'.');const el=$('history');el.replaceChildren();
  for(const t of s.history||[]){
  const row=document.createElement('details'),title=document.createElement('summary'),sub=document.createElement('small'),out=t.From===a.address;
@@ -167,7 +186,11 @@ async function sync(){
  }
  if(!s.history?.length)el.textContent='No transfers in the latest 1,000 network payments.'
 }
-hook('refresh',sync);
+function delayed282(){
+ $('balanceLabel').textContent=proof24?'Last verified balance':'Balance unavailable'
+ $('tag').textContent=proof24?'Sync delayed · block '+proof24.height+' · auto-retry on Home':'Waiting for a verified block · auto-retry on Home'
+}
+hook('refresh',async()=>{const a=current;try{await sync()}catch(e){if(current===a)delayed282();throw e}});
 $('scan').onchange=async()=>{
  try{const file=$('scan').files[0];if(!file||file.size>10000000)throw Error('Choose a QR image under 10 MB.');
  const img=new Image();img.src=URL.createObjectURL(file);await img.decode();URL.revokeObjectURL(img.src);
@@ -197,7 +220,7 @@ hook('review',async()=>{
 });
 hook('sign',async()=>{
  const d=draft,{a,to,v,s}=d,pass=value('password');$('password').value='';
- if(value('check')!==to.slice(-6))throw Error('Confirm the address.');
+ confirmRecipient('check',to);
  const fresh=await state(a);
  if(d!==draft||a!==current||(scanned24&&fresh.height>=scanned24.end)||!validReview13(d,fresh,Date.now(),localStorage))throw Error('Review expired or account details changed. Review the payment again.');
  const fields=[s.net,a.address,to,v,s.nonce,s.fee],msg=JSON.stringify(fields),extra={};
@@ -299,7 +322,7 @@ const address=x=>/^p5[\w-]{43}$/.test(x),clock=()=>Math.floor(Date.now()/1000)
 const id=x=>value(x+'22').trim()
 const vault=x=>'p2p22:'+localStorage.network+':'+current.address+':'+x
 const allowKey=()=>vault('block')
-function reset(){draft22=null;$('summary22').textContent='Review before signing.';$('confirm22').value='';$('pw22').value=''}
+function reset(){draft22=null;$('approval282').hidden=true;$('pin22').value='';$('again22').value='';$('summary22').textContent='Review before signing.';$('confirm22').value='';$('pw22').value=''}
 function fields(){
  const k=id('kind');reset();$('help22').textContent=ops[k]
  for(const [f,show] of Object.entries({to:!['freeze','unfreeze','enroll','abort','cancel'].includes(k),value:['pay','notice','request','hold','invoice','release','schedule','india-uae'].includes(k),ref:['pay','hold','release','accept','invoice','cancel'].includes(k),at:['hold','request','schedule'].includes(k),count:k==='schedule',every:k==='schedule',guard:k==='enroll',backup:k==='enroll'}))$(f+'22').parentElement.hidden=!show
@@ -415,11 +438,16 @@ async function review(packet){
  const msg=JSON.stringify(parts)
  for(const x of votes)if(!await sub.verify(signAlg,await sub.importKey('raw',bin(x.Key),ec,false,['verify']),bin(x.Signature),utf(msg)))throw Error('Invalid approval.')
  $('summary22').textContent=[k.toUpperCase(),ops[k],'Network '+net,'Account '+from,'Destination '+to,name&&'ID '+name,format(v)+' MSL · fee '+format(fee)+' MSL',ref&&'Reference '+ref,g&&'Guardian '+g,b&&'Backup '+b,at&&'Time '+new Date(at*1000).toLocaleString(),count&&count+' payment(s) every '+every/60+' min',risk,'Expires '+new Date(expiry*1000).toLocaleString(),votes.length+' signature(s) collected'].filter(Boolean).join('\n')
+ $('approval282').hidden=false
+ $('pw22').parentElement.hidden=!!current.device
+ $('submit22').hidden=!votes.length
+ $('summary22').scrollIntoView({block:'start'})
  draft22={parts,msg,votes,s,score,a:current,host:localStorage.host,pin:localStorage.pin,reviewed:Date.now()}
 }
 hook('review22',prepare);hook('load22',()=>review(JSON.parse(id('packet'))));hook('copy22',()=>copy(id('packet')))
 async function check(d){
- if(!d||d!==draft22||d.a!==current||d.host!==localStorage.host||d.pin!==localStorage.pin||d.parts[1]!==localStorage.network||clock()>=d.parts[12]||Date.now()-d.reviewed>120000||id('confirm')!==d.parts[4].slice(-6))throw Error('Review and confirm the destination again.')
+ if(!d||d!==draft22||d.a!==current||d.host!==localStorage.host||d.pin!==localStorage.pin||d.parts[1]!==localStorage.network||clock()>=d.parts[12]||Date.now()-d.reviewed>120000)throw Error('Review and confirm the destination again.')
+ confirmRecipient('confirm22',d.parts[4])
  const fresh=await state({address:d.parts[3]})
  if(d!==draft22||d.a!==current||fresh.nonce!==d.s.nonce||fresh.fee!==d.s.fee||JSON.stringify(fresh.person)!==JSON.stringify(d.s.person))throw Error('Account state changed. Review again.')
 }
@@ -430,7 +458,7 @@ hook('sign22',async()=>{
  const sig=await sign6(d.a,pw,d.msg)
  await check(d)
  if(!await sub.verify(signAlg,await sub.importKey('raw',bin(d.a.pub),ec,false,['verify']),sig,utf(d.msg)))throw Error('Signature mismatch.')
- d.votes.push({Key:d.a.pub,Signature:base(sig)});$('packet22').value=JSON.stringify({parts:d.parts,votes:d.votes});note('Signed locally. Share for additional approvals or submit.')
+ $('submit22').hidden=false;d.votes.push({Key:d.a.pub,Signature:base(sig)});$('packet22').value=JSON.stringify({parts:d.parts,votes:d.votes});note('Signed locally. Share for additional approvals or submit.')
 })
 hook('submit22',async()=>{
  const d=draft22;await check(d)
@@ -590,9 +618,10 @@ async function refresh28(){
  if(!current||!onLab28()||polling28||document.hidden||!['home','activity24'].includes(screen24))return
  polling28=true
  const a=current
- try{await sync()}catch{if(a===current&&onLab28())$('tag').textContent=proof24?'Sync delayed · last verified block '+proof24.height:'Offline · balance unverified'}
+ try{await sync()}catch{if(a===current&&onLab28())delayed282()}
  finally{polling28=false}
 }
+window.addEventListener('online',refresh28)
 setInterval(refresh28,30000)
 document.addEventListener('visibilitychange',refresh28)
 hook('default28',async()=>{
