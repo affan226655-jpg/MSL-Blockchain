@@ -84,3 +84,36 @@ canvas{max-width:100%!important;width:min(100%,320px)!important;height:auto!impo
 #status:empty{display:none}
 #status,#check,#confirm22,#summary22{scroll-margin-block:24px 120px}
 input[type=file]{max-width:100%;overflow:hidden}
+/* Wallet 28.3 */
+main{padding-bottom:calc(126px + env(safe-area-inset-bottom))}
+body{scroll-padding-bottom:120px}
+#accounts{min-width:0;max-width:100%;text-overflow:ellipsis}
+#history .entry,#deviceHint,#pendingInfo,#chooseAction,.repeatWarning{
+ border:1px solid var(--edge);border-radius:18px;background:var(--panel);padding:16px;margin:12px 0;
+ overflow-wrap:anywhere;white-space:normal
+}
+#history summary{display:grid;grid-template-columns:1fr auto;gap:6px;color:var(--ink);font-weight:650;cursor:pointer}
+#history summary span:last-child{grid-column:1/-1;color:var(--sub);font-size:12px;font-weight:500}
+#history [data-flow=in] b,#tracking.done{color:var(--mint)}
+#history .entry small,#pendingInfo,#profile22{display:block;white-space:pre-wrap;overflow-wrap:anywhere;letter-spacing:0;line-height:1.5;font-size:14px}
+#history .entry small{margin-top:12px;border-top:1px solid var(--edge);padding-top:12px}
+#history .entry button,#receipt,#device,#import,#refresh22{width:100%}
+.split,.pills{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.split h2{margin:0}
+.pills{padding:4px;border-radius:16px;background:var(--panel);border:1px solid var(--edge)}
+.pills button,#form24 .pills button,#activity24 .pills button{flex:1;border:0;padding:8px 4px;background:transparent;color:var(--sub);margin:0;font-size:14px;min-height:42px;border-radius:12px}
+.pills button[aria-pressed=true],#form24 .pills button[aria-pressed=true],#activity24 .pills button[aria-pressed=true]{background:var(--accent);color:white}
+#tracking{justify-content:space-between;line-height:1.5}
+#personal22 #actionsList button{width:100%;justify-content:flex-start;background:var(--bg);margin:6px 0}
+#actionsList small{display:block;text-transform:uppercase;margin:18px 0 8px}
+#actionName{cursor:pointer;font-weight:650}
+#deviceHint{font-size:14px;border-left:4px solid var(--mint)}
+#profile22:empty{display:none}
+#personal22 .repeatWarning,.repeatWarning{color:var(--ink);border-color:var(--blue)}
+.repeatWarning input[type=checkbox]{display:inline-block;vertical-align:middle;width:21px;height:21px;margin:0 8px 0 0}
+#me24,#stats24,#reviewtext{font:14px/1.65 system-ui,sans-serif;overflow-wrap:anywhere}
+#me24{border-left:4px solid var(--mint)}
+#activityInfo{font-size:14px}
+#attest{color:var(--sub)}
+#assetBal24{overflow-wrap:anywhere}
+@media(max-width:380px){main{padding-inline:14px}header b{font-size:20px}.card{padding:16px}.actions button,nav button{font-size:11px}#manage{padding-inline:9px}.row{padding:13px;gap:9px}#history summary{font-size:14px}}

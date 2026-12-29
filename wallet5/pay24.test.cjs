@@ -54,6 +54,23 @@ server.listen(0,'127.0.0.1',async()=>{
  await p.click('#back');await p.click('#p2p22')
  assert.equal(await p.isVisible('#sign22'),false)
  assert.equal(await p.isVisible('#submit22'),false)
+ await p.click('#actionName');await p.click('#actionsList button:text("Freeze account")')
+ assert.equal(await p.inputValue('#kind22'),'freeze')
+ await p.click('#back');await p.click('#toMe24');await p.click('#wallets24')
+ await p.click('[data-mode=restore]');assert(await p.isHidden('#again'))
+ await p.click('#back');assert(await p.isVisible('#profile24'))
+ // Make the previous account's proof arrive last. No network requests or signing.
+ await r.evaluate(async()=>{
+  const a=current,b={address:'p5'+'A'.repeat(43),label:'Second'}
+  Object.assign(localStorage,lab28)
+  let finish
+  const sample={net:lab28.network,history:[],height:10,limit:{},validators:8}
+  state=x=>x===a?new Promise(resolve=>finish=()=>resolve({...sample,balance:'500000000'})):Promise.resolve({...sample,balance:'700000000'})
+  list=[a,b];render()
+  $('accounts').value=b.address;$('accounts').onchange()
+  await Promise.resolve();finish();await Promise.resolve()
+ })
+ assert.equal(await r.textContent('#balance'),'7.00')
  assert.deepEqual(errors,[])
  console.log('PASS creation, QR scan, two-share recovery, mobile tabs, requests, schedules, merchant QR and offline rejection')
  }catch(e){console.error(e);process.exitCode=1}finally{if(browser)await browser.close();server.close()}

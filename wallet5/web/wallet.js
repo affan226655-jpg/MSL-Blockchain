@@ -26,10 +26,46 @@ function confirmRecipient(field,to){
 
 let screen24,stream24,session24=0,proof24,checkout24,scanned24
 const lab28={host:'https://msl-pay-testnet-28.resilientdot128.chatgpt.site',network:'da772e68752bafc3dc248fc5dc889a288ab20bc27b2219fbb361e3b715185e3b',pin:'485799f1ef4b7d05d3c3ce6d1998401c217ac57cd8b38dbeea7c9f99408c639b',second:''}
-let snapshot28,polling28=false
+let snapshot28,polling28,trackTimer, filter283='all',parent283='home',syncRound=0
+function money283(v){return format(v).replace(/0{1,6}$/,'')}
+function repeat283(field,s,from,to,v){
+ const hit=s.history?.some(t=>t.From===from&&t.To===to&&String(t.Amount)===String(v)&&s.height-t.Height<=60)
+ $(field).parentElement.hidden=!hit;$(field).checked=false
+ return !!hit
+}
+function requireRepeat(field,d){
+ if(d?.repeat&&!$(field).checked){$(field).focus();throw Error('Recent matching payment. Check Activity before sending again.')}
+}
+function trackKey(){return 'transfer:'+localStorage.network+':'+current.address}
+function tracking283(s){
+ const key=trackKey(),b=$('tracking'),info=$('pendingInfo')
+ clearTimeout(trackTimer);b.hidden=info.hidden=true
+ const pending=JSON.parse(localStorage[key]||'null')
+ if(!pending)return
+ const hit=s?.history?.find(t=>t.ID===pending.id&&t.From===current.address)
+ const slow=Date.now()-pending.time>90000
+ b.textContent=hit?'✓ Payment confirmed · Block '+hit.Height+'   ›':slow?'Confirmation unknown · Check Activity   ›':'Payment pending · Checking status…   ›'
+ b.classList.toggle('done',!!hit)
+ info.textContent=b.textContent.replace('   ›','')+(hit?'':' · Do not resend yet.')+'\nSubmission reference\n'+pending.ref
+ b.hidden=info.hidden=false
+ if(hit){localStorage.removeItem(key);return}
+ if(!slow)trackTimer=setTimeout(()=>{if(current&&key===trackKey()&&localStorage[key])refresh28()},7000)
+}
+function applyFilter(){
+ for(const b of $('filters').children)b.setAttribute('aria-pressed',b.dataset.tab===filter283)
+ for(const r of $('history').children)r.hidden=filter283!=='all'&&r.dataset.flow!==filter283
+ $('noRows').hidden=filter283==='all'||!$('history').children.length||!!$('history').querySelector('details:not([hidden])')
+ $('noRows').textContent=filter283==='in'?'No recent incoming payments.':'No recent outgoing payments.'
+}
+$('filters').onclick=e=>{if(e.target.dataset.tab){filter283=e.target.dataset.tab;applyFilter()}}
+$('tracking').onclick=()=>page('activity24')
+
 if(!localStorage.host&&!localStorage.network&&!localStorage.pin&&(native||location.protocol==='chrome-extension:'))Object.assign(localStorage,lab28)
 function page(id){
- stop24();screen24=id; if(id==="home")refresh28()
+ if(['profile24','merchant24','home','activity24','scan24'].includes(screen24))parent283=screen24==='profile24'?'profile24':'home'
+ stop24();screen24=id
+ if(id==='create')mode283('portable')
+ if(id==='home'||id==='activity24')refresh28()
  const home=id==='home',intro=id==='create'&&!current
  $('selector24').hidden=!current||!home
  $('intro24').hidden=!intro;$('form24').hidden=intro
@@ -46,7 +82,7 @@ function page(id){
  for(const e of document.querySelectorAll('section'))e.hidden=e.id!==id;
  for(const k of ['pw','again','password','restore','backuptext','cpw','reply','answer','check'])$(k).value='';
  if(id!=='confirm')draft=null;
- $('back').textContent='← Back to wallet';$('back').hidden=id==='home'||!current||!$('tabs24').hidden;$('accounts').disabled=id==='confirm';note();scrollTo(0,0)
+ $('back').textContent=parent283==='home'?'← Back to wallet':'← Back';$('back').hidden=id==='home'||!current||!$('tabs24').hidden;$('accounts').disabled=id==='confirm';note();scrollTo(0,0)
 }
 function hook(id,fn){
  $(id).onclick=async()=>{const b=$(id);b.disabled=true;note();try{await fn()}catch(e){note(e.message,true)}finally{b.disabled=false}}
@@ -69,12 +105,16 @@ async function openKey(a,pw){
  }catch{throw Error('Wrong password or invalid backup.')}
 }
 function render(){
- $('balanceLabel').textContent='Balance pending'
+ ++syncRound;polling28=null;filter283='all';applyFilter()
+ $('activityInfo').textContent=onLab28()?'Checking signed history…':'Tap Refresh to verify this wallet'
+ $('balanceLabel').textContent='Checking balance…'
  $('output28').textContent='';proof24=null;$('assetBal24').textContent='—';scanned24=null;
  $('accounts').replaceChildren(...list.map(a=>new Option((a.device?'◆ ':'')+a.label+' · '+a.address.slice(-6),a.address)));
  if(!current){page('create');return}
  localStorage.selected=current.address;$('accounts').value=current.address;page('home');$('balance').textContent='—';$('tag').textContent=current.address.slice(0,10)+'…'+current.address.slice(-8);
- $('history').textContent='Sync with a node to see recent transfers.';$('backup').disabled=!!current.device
+ $('history').textContent='Sync with a node to see recent transfers.';$('backup').hidden=!!current.device;$('deviceHint').hidden=!current.device
+ $('attest').hidden=!window.MSL||!current.device
+ $('accounts').blur();tracking283(null)
 }
 function save(a){
  if(list.some(x=>x.address===a.address))throw Error('Account already present.');
@@ -89,7 +129,7 @@ hook('new',async()=>{
  const box=await sub.encrypt({name:'AES-GCM',iv,additionalData:utf(address)},await derive(pw,salt),await sub.exportKey('pkcs8',pair.privateKey));
  save({v:1,label,address,pub:base(pub),salt:base(salt),iv:base(iv),box:base(box)});note('Account created. Save your encrypted backup.')
 });
-$('hardware').hidden=!native;
+
 hook('device',async()=>{
  const key=hex(crypto.getRandomValues(new Uint8Array(16))),pub=await callDevice('new',key);
  if(bin(pub).length!==65)throw Error('Device key unavailable.');
@@ -103,7 +143,7 @@ hook('backup',()=>{page('export');$('backuptext').value=JSON.stringify(current)}
 async function copy(s){try{await navigator.clipboard.writeText(s);note('Copied.')}catch{note('Select and copy the text manually.');if(!$('backuptext').hidden&&value('backuptext'))$('backuptext').select()}}
 for(const id of ['copy','copy2'])hook(id,()=>copy(current.address));hook('copy3',()=>copy(value('backuptext')));
 hook('receive',async()=>{page('in');$('address').textContent=current.address;await MSLqr.toCanvas($('qr'),'msl:'+current.address,{margin:4,width:420})});
-hook('manage',()=>page('create'));hook('back',render);hook('send',()=>{page('out');loadContacts();$('recipient').value='';$('amount').value='';$('guardian').value=''});
+hook('manage',()=>page('create'));hook('back',()=>window.back24());hook('send',()=>{page('out');loadContacts();$('recipient').value='';$('amount').value='';$('guardian').value=''});
 $('accounts').onchange=()=>{current=list.find(x=>x.address===value('accounts'));render()};
 hook('settings',()=>{page('network');$('second').value=localStorage.second||'';$('pin').value=localStorage.pin||'';$('endpoint').value=localStorage.host||'';$('networkid').value=localStorage.network||''});
 hook('connect',async()=>{
@@ -168,25 +208,35 @@ async function recover(v){if(!v.startsWith('MSL6.'))return JSON.parse(v);const i
 $('attest').hidden=!window.MSL;
 hook('attest',async()=>{if(!current.device)throw Error('Choose an Android device account.');await copy(await callDevice('evidence',current.device))});
 async function sync(){
- let a=current,s=await state(a);if(a!==current)return;
+ let a=current,round=syncRound,s=await state(a);if(a!==current||round!==syncRound)return;
  if(proof24&&s.net===proof24.net&&s.height<proof24.height)return
  if(proof24&&s.history?.[0]?.ID&&s.history[0].ID!==proof24.history?.[0]?.ID){
  $('output28').textContent=(s.history[0].To===a.address?'Received ':'Sent ')+format(s.history[0].Amount)+' MSL · Block '+s.history[0].Height
  $('output28').className='confirmed28'
  }
+ tracking283(s)
+ $('activityInfo').textContent='Verified block '+s.height+' · '+a.label
  proof24=s;$('balanceLabel').textContent='Available balance';paint24();$('tag').textContent='Verified block '+s.height+' · '+s.validators+' validators · '+a.address.slice(-8);
- if(s.person?.Frozen)note('Wallet frozen. Review the recovery status under Direct payments.',true);else if(s.limit.Unlock)note('Payment notice active. Re-enter the same transfer at block '+s.limit.Unlock+'.');const el=$('history');el.replaceChildren();
+ if(s.person?.Frozen)note('Wallet frozen. Review the recovery status under Direct payments.',true);else if(s.limit.Unlock)note('Payment notice active. Re-enter the same transfer at block '+s.limit.Unlock+'.');const el=$('history'),expanded=new Set(Array.from(el.querySelectorAll('details[open]'),x=>x.dataset.id));el.replaceChildren();
  for(const t of s.history||[]){
  const row=document.createElement('details'),title=document.createElement('summary'),sub=document.createElement('small'),out=t.From===a.address;
- title.textContent=(out?'Sent −':'Received +')+format(t.Amount)+' MSL';
- sub.textContent='Block '+t.Height+' · '+(out?t.To:t.From)+' · Fee '+format(t.Fee)+' · ID '+t.ID;
+ const other=out?t.To:t.From
+ row.dataset.flow=out?'out':'in';row.dataset.id=t.ID;row.open=expanded.has(t.ID)
+ const label=document.createElement('span'),amount=document.createElement('b'),meta=document.createElement('span')
+ label.textContent=out?'↗  Sent':'↙  Received'
+ amount.textContent=(out?'−':'+')+money283(t.Amount)+' MSL'
+ meta.textContent=other.slice(0,7)+'…'+other.slice(-6)+'  ·  Block '+t.Height+'  ·  Confirmed'
+ title.append(label,amount,meta)
+ sub.textContent=(out?'To':'From')+'\n'+other+'\n\n'+(out?'Network fee':'Fee paid by sender')+' · '+money283(t.Fee)+' MSL\n\nPayment ID\n'+t.ID
  row.className='entry';const btn=document.createElement('button')
  btn.textContent='Copy receipt';btn.onclick=()=>copy(JSON.stringify({network:s.net,verifiedAtBlock:s.height,transfer:t}))
  row.append(title,sub,btn);el.append(row)
  }
+ applyFilter()
  if(!s.history?.length)el.textContent='No transfers in the latest 1,000 network payments.'
 }
 function delayed282(){
+ $('activityInfo').textContent=proof24?'Last verified block '+proof24.height:'Offline · Tap Refresh to retry'
  $('balanceLabel').textContent=proof24?'Last verified balance':'Balance unavailable'
  $('tag').textContent=proof24?'Sync delayed · block '+proof24.height+' · auto-retry on Home':'Waiting for a verified block · auto-retry on Home'
 }
@@ -213,14 +263,16 @@ hook('review',async()=>{
  if(enroll&&(l.Guardian||v>=2500000000n||!/^p5[\w-]{43}$/.test(g)||g===a.address))throw Error('Check enrollment. Use a small payment and a separate device.');
  const large=v>=2500000000n,release=large&&l.Unlock;
  if(release&&s.height<release)throw Error('Wait until block '+release);
- page('confirm');draft={reviewed:Date.now(),second:localStorage.second,a,to,v:String(v),s,host:localStorage.host,pin:localStorage.pin,g,enroll,release};
+ const queued=JSON.parse(localStorage[trackKey()]||'null')
+ if(queued&&queued.nonce===s.nonce&&Date.now()-queued.time<90000)throw Error('Payment pending. Check Activity before sending again.')
+ page('confirm');draft={repeat:repeat283('repeatSend',s,a.address,to,v),reviewed:Date.now(),second:localStorage.second,a,to,v:String(v),s,host:localStorage.host,pin:localStorage.pin,g,enroll,release};
  $('multi').hidden=!g;$('request').value=JSON.stringify(['MSL6/approve',s.net,a.address,to,String(v),s.nonce,s.fee,g]);
  $('sign').textContent=large&&!release?'Sign notice only':'Sign and send';
  $('reviewtext').textContent=[enroll?'Permanent second signer · '+g:large&&!release?'Notice only · no debit yet':'Verified payment',(s.history||[]).some(t=>t.To===to)?'Recent recipient':'New recipient · confirm independently','Remaining after payment '+format(BigInt(s.balance)-v-BigInt(s.fee))+' MSL','Send '+format(v)+' MSL','Fee '+format(s.fee)+' MSL','From '+a.address,'To '+to,'Network '+s.net,'Nonce '+s.nonce].join('\n\n');if(scanned24)$('reviewtext').textContent='Order '+scanned24.id+' · Verify with merchant\n'+$('reviewtext').textContent;$('passlabel').hidden=!!a.device
 });
 hook('sign',async()=>{
  const d=draft,{a,to,v,s}=d,pass=value('password');$('password').value='';
- confirmRecipient('check',to);
+ requireRepeat('repeatSend',d);confirmRecipient('check',to);
  const fresh=await state(a);
  if(d!==draft||a!==current||(scanned24&&fresh.height>=scanned24.end)||!validReview13(d,fresh,Date.now(),localStorage))throw Error('Review expired or account details changed. Review the payment again.');
  const fields=[s.net,a.address,to,v,s.nonce,s.fee],msg=JSON.stringify(fields),extra={};
@@ -231,8 +283,21 @@ hook('sign',async()=>{
  const sig=a.device?bin(await callDevice('sign',a.device,msg)):await sub.sign(signAlg,await openKey(a,pass),utf(msg));
  if(d!==draft||a!==current||(scanned24&&fresh.height>=scanned24.end)||!validReview13(d,fresh,Date.now(),localStorage)||localStorage.network!==s.net||localStorage.host!==d.host||localStorage.pin!==d.pin)throw Error('Details changed. Review again.');
  if(!await sub.verify(signAlg,await sub.importKey('raw',bin(a.pub),ec,false,['verify']),sig,utf(msg)))throw Error('Device signature failed.');
- const result=await api('submit',{...extra,Transfer:{from:a.address,to,value:v,nonce:s.nonce,fee:s.fee,Ed:a.pub,signature:hex(sig)}});
- render();note('Queued. Sync to confirm finality. '+result.queued)
+ const transfer={Ed:a.pub,from:a.address,to,value:v,fee:s.fee,nonce:s.nonce,signature:hex(sig)}
+ const paymentID=hex(await sub.digest('SHA-256',utf(JSON.stringify(transfer))))
+ if(d!==draft||a!==current||s.net!==localStorage.network||d.host!==localStorage.host)throw Error('Review again.')
+ const notice=BigInt(v)>=2500000000n&&!d.release,key=trackKey()
+ const record={id:paymentID,nonce:s.nonce,ref:'Awaiting response',time:Date.now()}
+ if(!notice)localStorage[key]=JSON.stringify(record)
+ try{
+ const result=await api('submit',{...extra,Transfer:transfer})
+ if(!notice&&JSON.parse(localStorage[key]||'null')?.id===paymentID)localStorage[key]=JSON.stringify({...record,ref:result.queued})
+ }catch(e){
+ if(notice)throw e
+ if(a===current&&localStorage.network===s.net){page('home');tracking283(proof24);note('Submission not confirmed. Check Activity before retrying.',true)}
+ return
+ }
+ if(current===a&&localStorage.network===s.net){page('home');tracking283(proof24);if(notice)note('Notice submitted. Check the unlock block before sending.')}
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden)for(const id of ['password','pw','again'])$(id).value=''});
 render();
@@ -324,8 +389,19 @@ const vault=x=>'p2p22:'+localStorage.network+':'+current.address+':'+x
 const allowKey=()=>vault('block')
 function reset(){draft22=null;$('approval282').hidden=true;$('pin22').value='';$('again22').value='';$('summary22').textContent='Review before signing.';$('confirm22').value='';$('pw22').value=''}
 function fields(){
- const k=id('kind');reset();$('help22').textContent=ops[k]
+ const k=id('kind');reset()
+ $('actionName').textContent=$('kind22').selectedOptions[0].textContent
+ $('chooseAction').open=false
+ $('refLabel').textContent=k==='pay'?'Notice reference · only for 25 MSL or more':'Reference number'
+ $('help22').textContent=ops[k]
  for(const [f,show] of Object.entries({to:!['freeze','unfreeze','enroll','abort','cancel'].includes(k),value:['pay','notice','request','hold','invoice','release','schedule','india-uae'].includes(k),ref:['pay','hold','release','accept','invoice','cancel'].includes(k),at:['hold','request','schedule'].includes(k),count:k==='schedule',every:k==='schedule',guard:k==='enroll',backup:k==='enroll'}))$(f+'22').parentElement.hidden=!show
+}
+for(const [i,opt] of Array.from($('kind22').options).entries()){
+ const group={0:'Payments',4:'Protection & scheduling',11:'Account security'}[i]
+ if(group){const h=document.createElement('small');h.textContent=group;$('actionsList').append(h)}
+ const btn=document.createElement('button');btn.textContent=opt.text
+ btn.onclick=()=>{$('kind22').value=opt.value;fields();$('actionName').focus()}
+ $('actionsList').append(btn)
 }
 $('kind22').onchange=fields
 for(const f of ['owner','to','value','ref','at','every','count','guard','backup','packet'])$(f+'22').oninput=reset
@@ -372,7 +448,7 @@ async function query(path){
 hook('refresh22',async()=>{
  const owner=id('owner'),s=await state({address:owner}),p=s.person,el=$('profile22')
  $('qr22').hidden=true;el.replaceChildren()
- el.textContent='Verified block '+s.height+' · '+format(s.balance)+' MSL\n'+(p?.Name||'Unregistered')+' '+(p?.Number||'')+(p?.Frozen?' · FROZEN':'')+(p?.Next?'\nRecovery to '+p.Next+' after '+new Date(p.RecoverAt*1000).toLocaleString():'')+(p?.HoldUntil>clock()?'\nWithdrawals locked until '+new Date(p.HoldUntil*1000).toLocaleString():'')
+ el.textContent='Verified block '+s.height+' · '+money283(s.balance)+' MSL\n'+(p?.Name||'MSL ID not set')+' '+(p?.Number||'')+(p?.Frozen?' · FROZEN':'')+(p?.Next?'\nRecovery to '+p.Next+' after '+new Date(p.RecoverAt*1000).toLocaleString():'')+(p?.HoldUntil>clock()?'\nWithdrawals locked until '+new Date(p.HoldUntil*1000).toLocaleString():'')
  for(const [ref,j] of Object.entries(p?.Jobs||{})){
  const row=document.createElement('p')
  row.textContent='#'+ref+' · '+j.Kind+' · '+j.Status+' · '+format(j.Amount)+' MSL · '+j.To+(j.Height?' · block '+j.Height:'')+(j.At?' · '+new Date(j.At*1000).toLocaleString():'')+(j.Until?' · expires '+new Date(j.Until*1000).toLocaleString():'')+(j.Left?' · '+j.Left+' left':'')
@@ -442,12 +518,12 @@ async function review(packet){
  $('pw22').parentElement.hidden=!!current.device
  $('submit22').hidden=!votes.length
  $('summary22').scrollIntoView({block:'start'})
- draft22={parts,msg,votes,s,score,a:current,host:localStorage.host,pin:localStorage.pin,reviewed:Date.now()}
+ draft22={repeat:repeat283('repeatPay',k==='pay'?s:{},from,to,v),parts,msg,votes,s,score,a:current,host:localStorage.host,pin:localStorage.pin,reviewed:Date.now()}
 }
 hook('review22',prepare);hook('load22',()=>review(JSON.parse(id('packet'))));hook('copy22',()=>copy(id('packet')))
 async function check(d){
- if(!d||d!==draft22||d.a!==current||d.host!==localStorage.host||d.pin!==localStorage.pin||d.parts[1]!==localStorage.network||clock()>=d.parts[12]||Date.now()-d.reviewed>120000)throw Error('Review and confirm the destination again.')
- confirmRecipient('confirm22',d.parts[4])
+ if(screen24!=='personal22'||!d||d!==draft22||d.a!==current||d.host!==localStorage.host||d.pin!==localStorage.pin||d.parts[1]!==localStorage.network||clock()>=d.parts[12]||Date.now()-d.reviewed>120000)throw Error('Review and confirm the destination again.')
+ requireRepeat('repeatPay',d);confirmRecipient('confirm22',d.parts[4])
  const fresh=await state({address:d.parts[3]})
  if(d!==draft22||d.a!==current||fresh.nonce!==d.s.nonce||fresh.fee!==d.s.fee||JSON.stringify(fresh.person)!==JSON.stringify(d.s.person))throw Error('Account state changed. Review again.')
 }
@@ -488,7 +564,23 @@ function theme24(){document.documentElement.classList.toggle('light',localStorag
 theme24();paint24()
 hook('theme24',()=>{localStorage.theme24=localStorage.theme24==='light'?'dark':'light';theme24()})
 hook('mask24',()=>{localStorage.hide24=localStorage.hide24==='yes'?'no':'yes';paint24()})
+function mode283(mode){
+ const creating=mode==='portable',recovering=mode==='restore'
+ for(const btn of $('modes').children){
+ btn.hidden=btn.dataset.mode==='device'&&!native
+ btn.setAttribute('aria-pressed',btn.dataset.mode===mode)
+ btn.onclick=()=>mode283(btn.dataset.mode)
+ }
+ $('pw').value=$('again').value=$('restore').value=''
+ $('label').parentElement.hidden=recovering
+ $('again').parentElement.hidden=$('new').hidden=!creating
+ $('hardware').hidden=mode!=='device'
+ $('restoreBox').hidden=!recovering
+ $('pw').parentElement.hidden=mode==='device'
+ $('pwText').textContent=recovering?'Original wallet password':'Password · 12+ characters'
+}
 function form24(restore){
+ mode283(restore?'restore':'portable')
  $('intro24').hidden=true;$('form24').hidden=false;$('back').hidden=false
  $('back').textContent=current?'← Back to wallet':'← Back'
  if(restore){$('restore').focus();note('Paste your encrypted backup and enter the original password above.')}
@@ -603,7 +695,7 @@ hook('camera24',async()=>{
 })
 window.back24=()=>{
  if(screen24==='home'||screen24==='create'&&!$('intro24').hidden)return false
- if(current)page('home');else page('create')
+ if(current)page($('tabs24').hidden?parent283:'home');else page('create')
  return true
 }
 document.addEventListener('visibilitychange',()=>{
@@ -616,10 +708,10 @@ document.addEventListener('visibilitychange',()=>{
 function onLab28(){return ['host','network','pin'].every(k=>localStorage[k]===lab28[k])}
 async function refresh28(){
  if(!current||!onLab28()||polling28||document.hidden||!['home','activity24'].includes(screen24))return
- polling28=true
+ const token=polling28={}
  const a=current
- try{await sync()}catch{if(a===current&&onLab28())delayed282()}
- finally{polling28=false}
+ try{await sync()}catch{if(token===polling28&&a===current&&onLab28())delayed282()}
+ finally{if(token===polling28)polling28=null}
 }
 window.addEventListener('online',refresh28)
 setInterval(refresh28,30000)

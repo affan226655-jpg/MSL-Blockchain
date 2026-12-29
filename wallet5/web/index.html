@@ -7,18 +7,20 @@
 <section id="home" hidden>
 <div class="card"><div class="line"><span id="balanceLabel">Available balance</span><button aria-label="Hide balance" id="mask24"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M2 12Q12 -3 22 12Q12 27 2 12M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg></button><button id="refresh" aria-label="Sync wallet"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button></div>
 <h1><span id="balance">—</span> <i>MSL</i></h1><p id="tag">Offline</p><button id="copy"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M9 9h11v12H9zM5 15H3V3h12v2"/></svg> Copy address</button></div>
-<div class="actions"><button id="send"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M5 19 19 5M6 5h13v13"/></svg>Send</button><button id="receive"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M19 5 5 19M18 19H5V6"/></svg>Receive</button><button id="request24"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></svg>Request</button><button id="repeat24"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2"/></svg>Schedule</button></div>
+<button id="tracking" class="row" hidden></button><div class="actions"><button id="send"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M5 19 19 5M6 5h13v13"/></svg>Send</button><button id="receive"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M19 5 5 19M18 19H5V6"/></svg>Receive</button><button id="request24"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></svg>Request</button><button id="repeat24"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2"/></svg>Schedule</button></div>
 <button id="p2p22" class="row"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></svg><span>MSL ID payments<small>Pay by name or wallet number</small></span>›</button>
 <div id="lab28"><div class="line"><small>MSL TESTNET</small><button id="lang28">हिन्दी</button></div><p id="hint28">Use free test coins. No real funds.</p><div class="line"><button id="claim28">Claim 100 MSL</button><button id="explore28">Explorer</button></div><p id="output28" role="status"></p></div>
 <h3>My assets</h3><button id="asset24" class="row"><svg viewBox="0 0 48 48" aria-hidden="true" class="logo"><path fill="currentColor" d="M5 38V10l10 6 9 10 9-10 10-6v28h-8V25L24 37 13 25v13zM15 8h18l-9 11z"/></svg><span>MSL<small>Mythical System Labs</small></span><strong id="assetBal24">—</strong></button>
 <button id="net24" class="row"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M3 12h18M12 3q-9 9 0 18 9-9 0-18M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0"/></svg><span>Network<small id="connected24">Connect a trusted node</small></span>›</button>
 </section>
-<section id="activity24" hidden><small>ON-CHAIN RECORDS</small><h2>Activity</h2><button id="update24">Sync activity</button><div id="history"></div><button id="receipt">Copy verified proof</button></section>
+<section id="activity24" hidden><small>ON-CHAIN RECORDS</small><div class="split"><h2>Activity</h2><button id="update24">Refresh</button></div>
+<p id="activityInfo"></p><p id="pendingInfo" hidden></p>
+<div class="pills" id="filters"><button data-tab="all" aria-pressed="true">All</button><button data-tab="in">Received</button><button data-tab="out">Sent</button></div><div id="history"></div><p id="noRows" hidden></p><button id="receipt">Copy verified proof</button></section>
 <section id="profile24" hidden><small>MY WALLET</small><h2>Profile &amp; security</h2><p id="me24" class="mono"></p>
 <button class="row" id="wallets24"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21a8 7 0 0 1 16 0"/></svg>Manage wallets</button>
-<button class="row" id="backup"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8 11l3 3 5-5"/></svg>Encrypted backup &amp; recovery</button>
+<p id="deviceHint" hidden>Device key · This key stays on this phone. Uninstalling the app can remove access. Set up recovery guardians before losing access.</p><button class="row" id="backup"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8 11l3 3 5-5"/></svg>Encrypted backup &amp; recovery</button>
 <button class="row" id="enroll24"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8 11l3 3 5-5"/></svg>Recovery guardians</button>
-<button class="row" id="approve"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M5 19 19 5M6 5h13v13"/></svg>Approve another wallet</button><button hidden id="attest">Copy Android key evidence</button>
+<button class="row" id="approve"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M5 19 19 5M6 5h13v13"/></svg>Approve another wallet</button><button class="row" hidden id="attest">Copy Android key evidence</button>
 <button class="row" id="settings"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M3 12h18M12 3q-9 9 0 18 9-9 0-18M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0"/></svg>Network settings</button>
 <button class="row" id="nodes24"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>Validator monitor</button>
 <button class="row" id="watch24"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M2 12Q12 -3 22 12Q12 27 2 12M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg>Watch an address</button>
@@ -38,7 +40,7 @@
 <button id="refresh22">Verify account &amp; requests</button>
 <div id="profile22" class="entry"></div>
 <canvas id="qr22" hidden></canvas>
-<label>Action<select id="kind22">
+<details id="chooseAction"><summary id="actionName">Send MSL</summary><div id="actionsList"></div></details><label hidden>Action<select id="kind22">
 <option value="pay">Send MSL</option><option value="register">Register an MSL ID</option>
 <option value="request">Create a single-use request</option><option value="invoice">Pay a request</option>
 <option value="hold">Protected payment</option><option value="accept">Accept a protected payment</option>
@@ -51,7 +53,7 @@
 <p id="help22"></p>
 <label>Recipient or ID<input id="to22" placeholder="rahul@msl, wallet number or p5 address" autocapitalize="none"></label>
 <label>Amount in test MSL<input inputmode="decimal" id="value22" placeholder="0.00"></label>
-<label>Reference number<input id="ref22" inputmode="numeric"></label>
+<label><span id="refLabel">Reference number</span><input id="ref22" inputmode="numeric"></label>
 <label>Local date and time<input id="at22" type="datetime-local"></label>
 <label>Number of payments<input id="count22" value="1" type="number" min="1" max="120"></label>
 <label>Repeat every (minutes)<input id="every22" value="1440" type="number" min="1"></label>
@@ -59,7 +61,7 @@
 <label>Scan request QR image<input type="file" accept="image/*" id="scan22"></label>
 <button class="primary" id="review22">Review details</button>
 <pre id="summary22">Verify the full address before approving.</pre>
-<div id="approval282" hidden><label>Last 6 characters of the destination · case sensitive<input autocomplete="off" id="confirm22" spellcheck="false" autocapitalize="none" autocorrect="off"></label>
+<div id="approval282" hidden><label class="repeatWarning" hidden><input type="checkbox" id="repeatPay"> I already sent this amount to this recipient recently. Send again.</label><label>Last 6 characters of the destination · case sensitive<input autocomplete="off" id="confirm22" spellcheck="false" autocapitalize="none" autocorrect="off"></label>
 <label>Wallet password · device accounts use biometrics<input id="pw22" type="password" autocomplete="off"></label>
 <label>Local payment PIN · required above 5 MSL<input type="password" inputmode="numeric" id="pin22" autocomplete="off"></label>
 <details><summary>Set a separate payment PIN</summary><p>Choose 8–12 digits. This check applies only to Direct payments on this installation.</p>
@@ -84,19 +86,19 @@
 <g transform="translate(166 132) rotate(18) scale(.87 1)"><circle cx="13" cy="5" r="101" fill="url(#edge)"/><circle r="101" fill="url(#face)" stroke="#b9d9ff" stroke-width="3"/><circle r="89" fill="none" stroke="#222d99" stroke-width="3"/><circle r="87" fill="none" stroke="#89a9ff" stroke-width="1.6"/>
 <path d="M-56 43V-39l27 17L0 9 29-22 56-39v82H33V3L0 39-33 3v40zM-27-47H27L0-16z" fill="#152475" transform="translate(3 6)"/><path d="M-56 43V-39l27 17L0 9 29-22 56-39v82H33V3L0 39-33 3v40zM-27-47H27L0-16z" fill="url(#silver)"/></g>
 <path d="M12 193C30 254 328 154 330 77" fill="none" stroke="#82f9d8" stroke-width="1.8"/><path d="M275 23l4 13 12 4-12 4-4 13-4-13-12-4 12-4z" fill="#baffe6"/></svg><small>MYTHICAL SYSTEM LABS</small><h1>Your MSL wallet.</h1><p>Use test MSL only. Public testnet sync shares your public address with the network.</p><button id="start24" class="primary">Create a wallet　→</button><button id="restore24">Restore a wallet</button></div>
-<div id="form24"><h2>Your accounts</h2><p>Test coins only. Each portable account has a separate encrypted backup. Save it and your password separately before receiving funds.</p>
+<div id="form24"><h2>Manage wallets</h2><div class="pills" id="modes"><button data-mode="portable">Create</button><button data-mode="device" hidden>Device</button><button data-mode="restore">Restore</button></div><p>Test coins only. Each portable account has a separate encrypted backup. Save it and your password separately before receiving funds.</p>
 <label>Account name<input id="label" maxlength="26" placeholder="Daily wallet"></label>
-<label>Password · 12+ characters<input type="password" autocomplete="new-password" id="pw"></label>
+<label><span id="pwText">Password · 12+ characters</span><input type="password" autocomplete="new-password" id="pw"></label>
 <label>Confirm password<input type="password" autocomplete="new-password" id="again"></label>
 <button class="primary" id="new">Create portable account</button>
 <div id="hardware" hidden><h3>Device account</h3><p>Requires strong biometrics. This key stays on the device. It cannot be backed up or recovered if lost.</p><button id="device">Create device account</button></div>
-<h3>Restore portable account</h3><textarea id="restore" placeholder="Paste encrypted backup or two shares, one per line"></textarea><p>Enter the original password above.</p><button id="import">Restore with password</button></div></section>
+<div id="restoreBox"><h3>Restore portable account</h3><textarea id="restore" placeholder="Paste encrypted backup or two shares, one per line"></textarea><p>Use the original wallet password.</p><button id="import">Restore with password</button></div></div></section>
 <section id="network" hidden><h2>Connect to a node</h2><button class="primary" id="default28">Use MSL public testnet</button><p>Verify both fingerprints with independent MSL operators. A changed validator set needs a new trusted pin.</p><label>Wallet API<input id="endpoint" type="url" placeholder="https://node.example.org"></label><label>Second API (optional)<input id="second" type="url"></label><label>Validator set hash<input id="pin" autocapitalize="none"></label><label>Testnet network ID<input id="networkid" placeholder="64 hex characters" autocapitalize="none"></label><button class="primary" id="connect">Save and sync</button><p>Planned MSL Mainnet ID <strong>91938236</strong> · Offline. Use the 64-character network ID above for this testnet.</p></section>
 <section hidden id="in"><h2>Receive MSL</h2><canvas id="qr"></canvas><p class="mono" id="address"></p><button id="copy2">Copy address</button></section>
 <section hidden id="out"><h2>Send MSL</h2><label>Saved recipients<select id="contacts"></select></label><button id="forgetContact">Remove selected contact</button><label>Recipient<input id="recipient" placeholder="p5…" autocapitalize="none"></label><label>Local contact name<input maxlength="32" id="contactName"></label><button id="saveContact">Save recipient on this device</button><label class="upload">Read QR from image<input id="scan" type="file" accept="image/*"></label>
 <label>Amount in MSL<input id="amount" inputmode="decimal" placeholder="0.00"></label><p>100 MSL per UTC day. From 25 MSL, submit a notice and sign again after 30 blocks.</p><label>Optional permanent second signer · enroll with a small payment only<input id="guardian" placeholder="p5…"></label><button class="primary" id="review">Review transfer</button></section>
-<section hidden id="confirm"><h2>Review transfer</h2><pre id="reviewtext"></pre><label>Last 6 characters of the recipient · case sensitive<input id="check" spellcheck="false" autocapitalize="none" autocorrect="off" autocomplete="off"></label><div hidden id="multi"><label>Send this request to the second device<textarea readonly id="request"></textarea></label><label>Paste approval<textarea id="answer"></textarea></label></div><label id="passlabel">Wallet password<input type="password" id="password" autocomplete="off"></label><button class="primary" id="sign">Sign and send</button></section>
+<section hidden id="confirm"><h2>Review transfer</h2><pre id="reviewtext"></pre><label class="repeatWarning" hidden><input type="checkbox" id="repeatSend"> I already sent this amount to this recipient recently. Send again.</label><label>Last 6 characters of the recipient · case sensitive<input id="check" spellcheck="false" autocapitalize="none" autocorrect="off" autocomplete="off"></label><div hidden id="multi"><label>Send this request to the second device<textarea readonly id="request"></textarea></label><label>Paste approval<textarea id="answer"></textarea></label></div><label id="passlabel">Wallet password<input type="password" id="password" autocomplete="off"></label><button class="primary" id="sign">Sign and send</button></section>
 <section hidden id="export"><h2>Encrypted backup</h2><p>Save this entire text offline. Anyone with this backup and your password can spend from this account.</p><textarea id="backuptext" readonly></textarea><button id="copy3">Copy encrypted backup</button><button id="split">Make 3 recovery shares</button><p>Keep each line with a different trusted person. Restore with any two lines and your password. Never mix sets.</p></section>
 <p role="status" id="status"></p><button hidden id="back">← Back to wallet</button>
-<footer>MYTHICAL SYSTEM LABS &nbsp; / &nbsp; 28.2</footer>
+<footer>MYTHICAL SYSTEM LABS &nbsp; / &nbsp; 28.3</footer>
 <section hidden id="cosign"><h2>Second signer</h2><label>Approval request<textarea id="req"></textarea></label><button id="inspect">Review details</button><pre id="details"></pre><label>Portable password<input type="password" id="cpw"></label><button id="co" disabled>Approve</button><textarea readonly id="reply"></textarea></section></main></body></html>
