@@ -1,4 +1,6 @@
-# Mythical System Labs · MSL Pay 28 sandbox
+# Mythical System Labs · MSL Pay 36 sandbox
+
+[MSL Pay 36 wallet and merchant guide](PAY36.md) · Test coins only.
 
 [MSL Pay 28 testnet guide](TESTNET28.md) · [Explorer and faucet](https://msl-pay-testnet-28.resilientdot128.chatgpt.site) · Sandbox funds only.
 

@@ -117,3 +117,60 @@ body{scroll-padding-bottom:120px}
 #attest{color:var(--sub)}
 #assetBal24{overflow-wrap:anywhere}
 @media(max-width:380px){main{padding-inline:14px}header b{font-size:20px}.card{padding:16px}.actions button,nav button{font-size:11px}#manage{padding-inline:9px}.row{padding:13px;gap:9px}#history summary{font-size:14px}}
+
+/* MSL Pay 36 */
+:root{--bg:#07111e;--panel:#101f31;--hint:#123345;--edge:#20364d;--mint:#64ebcc;--accent:#2958ef;--sub:#a0b5ca}
+body{font-family:system-ui,sans-serif}
+header{margin-bottom:16px}header b{font-size:21px}
+#accounts,#manage{min-height:42px;padding:10px 12px;font-size:13px;border-radius:14px}
+#manage{background:var(--hint);border:0}
+#selector24{margin-bottom:12px}
+.card{border-radius:24px;padding:17px 19px;background:radial-gradient(ellipse at 104% 110%,#18b19d,transparent 53%),linear-gradient(116deg,#1942c0,#315ff3 64%,#1c4ebe)}
+.card h1{font-size:clamp(29px,9vw,41px);letter-spacing:-1.5px;font-variant-numeric:tabular-nums}
+.card #tag{font-size:13px}
+.card .line{font-size:13px}
+#home .actions{justify-content:space-between;padding-inline:4px;margin-block:20px}
+.actions .ico{background:var(--hint);border:none;border-radius:17px;width:49px;height:49px}
+#shop36{background:var(--hint);border:none}
+.split{margin-top:16px}.split h3{margin:0;font-size:17px}
+#home .split button{padding:4px;background:none;border:none;color:var(--mint);font-size:13px}
+.people{display:flex;align-items:center;gap:6px;overflow:auto;color:var(--sub);font-size:13px;padding-block:7px}
+.people button{flex:0 0 74px;display:block;border:0;background:none;overflow:hidden;padding:0 4px;white-space:nowrap;text-overflow:ellipsis;font-size:12px}
+.people button:before{display:grid;place-items:center;content:attr(data-initial);border-radius:50%;width:46px;height:46px;color:var(--mint);background:var(--hint);font-size:16px;margin:0 auto 7px}
+.people button:nth-child(even):before{background:#283675;color:#c4d0ff}
+#recent36{color:var(--sub);font-size:14px}
+#recent36 strong{margin-left:auto}
+.fold,.panel,.ticket{padding:17px;background:var(--panel);border:1px solid var(--edge);border-radius:20px;margin:14px 0;overflow-wrap:anywhere}
+.fold summary{cursor:pointer;color:var(--mint);font-size:15px;font-weight:600}
+#price36,#amount{font-size:32px;font-weight:650;letter-spacing:-1px;text-align:center;padding-block:22px;font-variant-numeric:tabular-nums}
+#sales36{white-space:pre-line;line-height:1.85;color:var(--mint);font-weight:600}
+.ticket{text-align:center}.ticket h2{margin:8px 0}
+.tick{display:grid;place-items:center;background:var(--hint);color:var(--mint);border-radius:50%;width:62px;height:62px;font-weight:bold;font-size:32px;margin:18px auto}
+.detail36{text-align:left;padding:11px 0;border-top:1px dashed var(--edge);font-size:14px;overflow-wrap:anywhere}
+.detail36:first-child{border:none}
+.detail36 span{display:block;color:var(--sub);font-size:12px;margin-bottom:5px}
+.detail36 strong{font-weight:540}
+#preview36 .detail36:nth-child(3) strong{font-size:24px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#qr36{max-width:100%;height:auto;border-radius:16px}
+#personal22.simple36 :is(#chooseAction,#pack36,#notes36,#owner36){display:none!important}
+#personal22.simple36 #help22{font-size:14px}
+#personal22 #summary22{font:14px/1.6 system-ui,sans-serif}
+#personal22 #actionName{font-size:16px}
+#receipt36 #copy36{justify-content:center}
+#merchant24 button,#wallet36 button{max-width:100%}
+#paid36 button{width:100%;margin-top:10px}
+@media print{
+body,main,#receipt36 .ticket{background:white!important;color:#000!important;padding:0}
+main>:not(#receipt36),button,nav{display:none!important}
+#receipt36 .detail36 span,#receipt36 small{color:#234}
+}
+#shop36 .ico{color:var(--mint);width:25px;height:25px}
+#home .actions{margin:15px 0}
+#home .split{margin-top:9px}
+#home .people{padding-block:2px}
+#home .card{padding:14px 18px}
+#home .card #tag{margin-bottom:8px}
+#recent36 .row{margin-top:4px}
+#day36{max-width:100%;min-width:0}
+#output36:not(:empty){color:var(--mint)}

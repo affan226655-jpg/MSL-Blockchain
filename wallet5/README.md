@@ -1,4 +1,6 @@
-# MSL Pay 28 · Android and browser sandbox
+# MSL Pay 36 · Android and browser sandbox
+
+[MSL Pay 36 changes and test instructions](../PAY36.md)
 
 Android 28.1 allows screenshots and screen recording throughout the app, including recovery screens. Avoid capturing or sharing passwords, backups or recovery shares. Device policies can still restrict capture.
 

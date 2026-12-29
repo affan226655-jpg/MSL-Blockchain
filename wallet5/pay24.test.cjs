@@ -13,7 +13,7 @@ server.listen(0,'127.0.0.1',async()=>{
  const errors=[],url='http://127.0.0.1:'+server.address().port
  const open=async(width=390)=>{
  const p=await browser.newPage({viewport:{width,height:844}})
- p.on('pageerror',e=>errors.push(e.message))
+ p.on('pageerror',e=>(console.error(e.message),errors.push(e.message)))
  p.setDefaultTimeout(10000)
  await p.goto(url);return p
  }
@@ -33,30 +33,39 @@ server.listen(0,'127.0.0.1',async()=>{
  const r=await open(320);await r.click('#restore24');await r.fill('#restore',[shares[0],shares[2]].join('\n'));await r.fill('#pw',pw);await r.click('#import')
  await r.waitForSelector('#home');assert.equal(await r.evaluate(()=>localStorage.selected),address)
  await p.click('#back');await p.click('#theme24')
- for(const [nav,id] of [['toBiz24','merchant24'],['toScan24','scan24'],['toAct24','activity24'],['toMe24','profile24'],['toHome24','home']]){
+ for(const [nav,id] of [['toWallet36','wallet36'],['toScan24','scan24'],['toAct24','activity24'],['toMe24','profile24'],['toHome24','home']]){
  await r.click('#'+nav);await r.waitForSelector('#'+id)
  assert(await r.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),id)
  }
  await r.click('#request24');assert.equal(await r.inputValue('#kind22'),'request')
  await r.click('#back');await r.click('#repeat24');assert.equal(await r.inputValue('#kind22'),'schedule')
- await p.click('#toBiz24')
+ await p.click('#toHome24');await p.click('#shop36');await p.click('#dev36 summary')
  const network=crypto.randomBytes(32).toString('hex')
  await p.evaluate(n=>localStorage.network=n,network)
+ await p.click('#show24');assert.match(await p.textContent('#status'),/amount above/)
+ await p.fill('#price36','2.75');await p.fill('#buyer36','Guest')
+ await p.click('#make36');await p.waitForSelector('#qr36')
+ const bill=await p.locator('#qr36').screenshot()
+ await r.evaluate(n=>localStorage.network=n,network)
+ await r.click('#back');await r.click('#toScan24')
+ await r.setInputFiles('#pic24',{name:'bill.png',mimeType:'image/png',buffer:bill})
+ await r.waitForSelector('#out');assert.equal(await r.inputValue('#amount'),'2.75')
+ await r.click('#back')
  const o={Status:'open',Asset:'MSL',Amount:'120000000',Received:'0',ID:'counter_0001',Address:'p5'+crypto.randomBytes(32).toString('base64url'),Payer:address,Start:5,Expiry:80}
  await p.fill('#invoice24',JSON.stringify(o));await p.click('#show24');await p.waitForSelector('#checkout24')
  const code=await p.locator('#code24').screenshot()
- await p.click('#toScan24');await p.setInputFiles('#pic24',{name:'checkout.png',mimeType:'image/png',buffer:code})
+ await p.click('#back');await p.click('#toScan24');await p.setInputFiles('#pic24',{name:'checkout.png',mimeType:'image/png',buffer:code})
  await p.waitForSelector('#out');assert.equal(await p.inputValue('#amount'),'1.20000000')
  assert.equal(await p.inputValue('#recipient'),o.Address)
  await p.click('#review');await p.waitForSelector('#status.bad')
  assert.equal(await p.isVisible('#confirm'),false)
  assert.equal(await p.evaluate(()=>getComputedStyle(document.querySelector('#status')).position),'static')
- await p.click('#back');await p.click('#p2p22')
+ await p.click('#back');await p.click('#toMe24');await p.click('#advanced36 summary');await p.click('#p2p22')
  assert.equal(await p.isVisible('#sign22'),false)
  assert.equal(await p.isVisible('#submit22'),false)
  await p.click('#actionName');await p.click('#actionsList button:text("Freeze account")')
  assert.equal(await p.inputValue('#kind22'),'freeze')
- await p.click('#back');await p.click('#toMe24');await p.click('#wallets24')
+ await p.click('#back');await p.click('#wallets24')
  await p.click('[data-mode=restore]');assert(await p.isHidden('#again'))
  await p.click('#back');assert(await p.isVisible('#profile24'))
  // Make the previous account's proof arrive last. No network requests or signing.
@@ -71,6 +80,30 @@ server.listen(0,'127.0.0.1',async()=>{
   await Promise.resolve();finish();await Promise.resolve()
  })
  assert.equal(await r.textContent('#balance'),'7.00')
+ await r.evaluate(async()=>{
+ const h={From:current.address,To:'p5'+'B'.repeat(43),ID:'a'.repeat(64),Amount:'275000000',Fee:'100000',Height:10}
+ state=async()=>({balance:'700000000',net:lab28.network,history:[h],height:11,limit:{},validators:8})
+ await sync()
+ })
+ await r.click('#recent36 button')
+ assert.equal(await r.textContent('#total36'),'2.75 MSL')
+ assert(await r.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+ await r.click('#again36');assert.equal(await r.inputValue('#recipient'),'p5'+'B'.repeat(43))
+ await r.click('#back')
+ await r.evaluate(async()=>{
+ const h={From:'p5'+'C'.repeat(43),To:current.address,ID:'b'.repeat(64),Amount:'220000000',Fee:'100000',Height:12}
+ state=async()=>({balance:'920000000',net:lab28.network,history:[h],height:12,limit:{},validators:8})
+ await sync()
+ })
+ await r.click('#recent36 button');await r.click('#record36')
+ assert.equal(await r.textContent('#sum36'),'1 recorded · 2.20 MSL')
+ await r.click('#back');await r.click('#recent36 button')
+ assert(await r.isDisabled('#record36'))
+ await r.evaluate(()=>{window.MSL={action:(k,body)=>window.preview36={k,body}}})
+ await r.click('#pdf36')
+ assert(await r.evaluate(()=>window.preview36.k==='pdf'&&window.preview36.body.includes('2.20 MSL')))
+ await r.click('#share36')
+ assert(await r.evaluate(()=>window.preview36.k==='share'))
  assert.deepEqual(errors,[])
  console.log('PASS creation, QR scan, two-share recovery, mobile tabs, requests, schedules, merchant QR and offline rejection')
  }catch(e){console.error(e);process.exitCode=1}finally{if(browser)await browser.close();server.close()}

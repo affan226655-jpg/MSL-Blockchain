@@ -95,14 +95,53 @@ public class Main extends Activity {
  web.addJavascriptInterface(new Bridge(),"MSL");setContentView(frame);frame.requestApplyInsets();web.loadUrl(origin+"index.html");
  }
  protected void onActivityResult(int code,int result,Intent data){
- super.onActivityResult(code,result,data);if(code==71&&picker!=null){
+ super.onActivityResult(code,result,data);if(code==76){saveReceipt(result==RESULT_OK&&data!=null?data.getData():null);return;}if(code==71&&picker!=null){
  Uri u=data==null?null:data.getData();
  picker.onReceiveValue(result==RESULT_OK&&u!=null&&"content".equals(u.getScheme())?new Uri[]{u}:null);picker=null;
  }}
  void reply(boolean ok,String text){
  if((origin+"index.html").equals(web.getUrl()))web.evaluateJavascript("window.deviceResult("+ok+","+JSONObject.quote(text)+")",null);
  }
+ String receipt;
+ void saveReceipt(Uri uri){
+ String data=receipt;receipt=null;
+ if(data==null||uri==null||!"content".equals(uri.getScheme()))return;
+ android.graphics.pdf.PdfDocument pdf=new android.graphics.pdf.PdfDocument();try{
+ android.graphics.pdf.PdfDocument.Page page=pdf.startPage(new android.graphics.pdf.PdfDocument.PageInfo.Builder(595,842,1).create());
+ android.graphics.Canvas canvas=page.getCanvas();
+ android.graphics.Paint ink=new android.graphics.Paint(1);
+ ink.setColor(0xff154ba6);ink.setTextSize(24);canvas.drawText("MSL Pay    /    Testnet receipt",38,64,ink);
+ ink.setColor(0xff142338);ink.setTextSize(11);ink.setTypeface(android.graphics.Typeface.MONOSPACE);
+ int y=115;
+ for(String line:data.split("\\n")){
+ for(int j=0;j<line.length();j+=72){canvas.drawText(line.substring(j,Math.min(line.length(),j+72)),38,y,ink);y+=18;}
+ y+=9;
+ }
+ pdf.finishPage(page);
+ try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")){pdf.writeTo(out);}
+ android.widget.Toast.makeText(this,"Receipt saved",0).show();
+ }catch(Exception ex){android.widget.Toast.makeText(this,"Could not save PDF",0).show();}finally{pdf.close();}
+ }
+ void walletAction(String op,String body){
+ if(body.length()>1400)return;
+ if(op.equals("share")){
+ startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,body),"Share MSL receipt"));
+ }else if(op.equals("pdf")&&receipt==null){
+ receipt=body;
+ startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf").putExtra(Intent.EXTRA_TITLE,"MSL-receipt.pdf"),76);
+ }else if(op.equals("enable")){
+ if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=0)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},77);
+ }else if(op.equals("alert")){
+ NotificationManager manager=getSystemService(NotificationManager.class);
+ manager.createNotificationChannel(new NotificationChannel("payments","MSL payments",NotificationManager.IMPORTANCE_DEFAULT));
+ if(manager.areNotificationsEnabled())manager.notify(36,new Notification.Builder(this,"payments").setContentTitle("MSL Pay · Testnet").setSmallIcon(android.R.drawable.stat_notify_more).setContentText("New verified payment activity").setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(PendingIntent.getActivity(this,36,new Intent(this,Main.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE)).build());
+ }
+ }
  public class Bridge {
+ @JavascriptInterface public void action(String op,String body){runOnUiThread(()->{
+ if(!(origin+"index.html").equals(web.getUrl()))return;
+ try{walletAction(op,body);}catch(Exception e){receipt=null;android.widget.Toast.makeText(Main.this,"Action unavailable",0).show();}
+ });}
  @JavascriptInterface public void request(String data){runOnUiThread(()->{
  if(!(origin+"index.html").equals(web.getUrl()))return;
  try{handle(new JSONObject(data));}catch(Exception e){reply(false,"Hardware key unavailable. Check strong biometric enrollment.");}

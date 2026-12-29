@@ -61,16 +61,178 @@ $('filters').onclick=e=>{if(e.target.dataset.tab){filter283=e.target.dataset.tab
 $('tracking').onclick=()=>page('activity24')
 
 if(!localStorage.host&&!localStorage.network&&!localStorage.pin&&(native||location.protocol==='chrome-extension:'))Object.assign(localStorage,lab28)
+let sale36,shown36,alertBaseline36,return36='activity24'
+function short36(a){return a.slice(0,7)+'…'+a.slice(-6)}
+function btn36(el,text,fn){
+ const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=fn;el.append(b);return b
+}
+function rows36(el,rows){
+ el.replaceChildren()
+ for(const [name,value] of rows){
+ const line=document.createElement('div'),label=document.createElement('span'),data=document.createElement('strong')
+ line.className='detail36';label.textContent=name;data.textContent=value;line.append(label,data);el.append(line)
+ }
+}
+function day36(){
+ const date=new Date()
+ return new Date(date-date.getTimezoneOffset()*60000).toISOString().slice(0,10)
+}
+function salesKey36(){return 'sales36:'+localStorage.network+':'+current.address}
+function salesList36(){return JSON.parse(localStorage.getItem(salesKey36())||'[]')}
+function report36(){
+ const day=value('day36')||day36(),rows=salesList36().filter(r=>r.day===day)
+ const total=money283(rows.reduce((sum,t)=>sum+BigInt(t.amount),0n))+' MSL'
+ $('sum36').textContent=rows.length+' recorded · '+(localStorage.hide24==='yes'?'••••':total)
+ const el=$('lines36');el.replaceChildren()
+ for(const r of rows){
+ const row=document.createElement('p')
+ row.textContent='Block '+r.height+' · '+money283(r.amount)+' MSL · '+short36(r.id)
+ el.append(row)
+ }
+ return ['MSL Pay · Local test sales',day,current.address,localStorage.network,'Recorded on this device · '+total,...rows.map(r=>['Block '+r.height,money283(r.amount)+' MSL',r.id].join(' · '))].join('\n')
+}
+function record36(){
+ const t=shown36?.transfer
+ if(!t||t.To!==current.address||shown36.net!==localStorage.network)throw Error('Open an incoming receipt first.')
+ const rows=salesList36()
+ if(rows.some(r=>r.id===t.ID))throw Error('Already recorded on this device.')
+ rows.push({day:day36(),height:t.Height,id:t.ID,amount:t.Amount})
+ localStorage[salesKey36()]=JSON.stringify(rows)
+ $('record36').disabled=true;$('record36').textContent='Sale recorded'
+ $('day36').value=day36();report36();note('Added to the local report for today.')
+}
+
+function reset36(){
+ sale36=shown36=alertBaseline36=null
+ $('bill36').hidden=true;$('price36').value=$('buyer36').value=''
+ $('buyer36').autocomplete='off'
+ $('output36').textContent=''
+ $('recent36').textContent='Refresh to see verified payments.'
+ $('sales36').textContent='Waiting for verified activity'
+ $('name36').value=current?.label||''
+ $('people36').replaceChildren()
+ if(current){$('day36').value=day36();report36();dashboard36(null)}
+}
+function dashboard36(s){
+ const h=s?.history||[],a=current.address,people=$('people36'),recent=$('recent36')
+ const names=new Map((localStorage.network?contacts13():[]).map(r=>[r.address,r.name]))
+ const seen=new Set()
+ people.replaceChildren()
+ for(const addr of [...h.filter(t=>t.From===a).map(t=>t.To),...names.keys()]){
+ if(seen.has(addr)||!validAddr24(addr)||seen.size>=8)continue
+ seen.add(addr)
+ const label=names.get(addr)||'…'+addr.slice(-6)
+ const b=btn36(people,label,()=>pay36(addr));b.dataset.initial=label.replace('…','').slice(0,2).toUpperCase()
+ }
+ if(!seen.size)people.textContent='Saved contacts and recent recipients appear here.'
+ if(!s)return
+ recent.replaceChildren()
+ for(const t of h.slice(0,3)){
+ const out=t.From===a,addr=out?t.To:t.From
+ const b=btn36(recent,(out?'↗  ':'↙  ')+(names.get(addr)||short36(addr)),()=>open36(t,s))
+ b.className='row';const amount=document.createElement('strong')
+ amount.textContent=localStorage.hide24==='yes'?'••••':(out?'−':'+')+money283(t.Amount)+' MSL';b.append(amount)
+ }
+ if(!h.length)recent.textContent='No recent payments'
+ const credits=h.filter(t=>t.To===a)
+ $('sales36').textContent='Recent wallet credits · '+credits.length+'\n'+(localStorage.hide24==='yes'?'••••':money283(credits.reduce((n,t)=>n+BigInt(t.Amount),0n)))+' MSL · Block '+s.height
+ if(sale36&&sale36.a===a){
+ if(sale36.height==null)sale36.height=s.height
+ const hits=credits.filter(t=>t.Height>sale36.height&&t.Amount===sale36.amount)
+ const el=$('paid36')
+ el.textContent=sale36.height==null?'Created offline. Verify payer and receipt in History.':hits.length?'Matching credits · verify payer and ID before handing over goods.':'No matching credit yet · block '+s.height
+ for(const hit of hits)btn36(el,'View receipt · '+short36(hit.From),()=>open36(hit,s))
+ }
+ if(alertBaseline36!=null&&s.height>alertBaseline36){
+ const added=h.filter(t=>t.Height>alertBaseline36)
+ if(added.length){
+ const message=added.length+' new confirmed payment'+(added.length===1?'':'s')
+ $('output36').textContent=message
+ if(localStorage.alert36==='on'){
+ if(window.MSL?.action)MSL.action('alert','')
+ else try{const ctx=new AudioContext(),osc=ctx.createOscillator(),gain=ctx.createGain();gain.gain.value=.09;osc.frequency.value=760;osc.connect(gain).connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.22);osc.onended=()=>ctx.close()}catch{}
+ }
+ }
+ }
+ alertBaseline36=s.height
+}
+function pay36(addr){
+ $('send').click();$('recipient').value=addr;$('amount').focus()
+}
+function open36(t,s){
+ if(!current||s.net!==localStorage.network||![t.To,t.From].includes(current.address))return
+ return36=screen24
+ const sent=t.From===current.address,amount=money283(t.Amount)+' MSL',direction=sent?'Sent':'Received'
+ const rows=[['From',t.From],['To',t.To],['Sender fee',money283(t.Fee)+' MSL'],['Block',t.Height],['Payment ID',t.ID],['Network',s.net],['Receipt generated',new Date().toISOString()]]
+ $('record36').hidden=sent
+ const recorded=salesList36().some(r=>r.id===t.ID)
+ $('record36').disabled=recorded;$('record36').textContent=recorded?'Sale recorded':'Record as today’s sale'
+ shown36={transfer:t,net:s.net,other:sent?t.To:t.From,text:['MSL Pay / TESTNET','Confirmed - '+direction+' '+amount,...rows.map(([k,v])=>k+'\n'+v),'Test coins only'].join('\n')}
+ $('direction36').textContent=direction+' · Confirmed';$('total36').textContent=amount
+ $('again36').textContent=sent?'Pay again':'Send back'
+ rows36($('data36'),rows);page('receipt36')
+}
+function bind36(){
+ hook('record36',record36)
+ $('day36').onchange=report36
+ hook('shareReport36',async()=>{
+ const text=report36()
+ if(window.MSL?.action&&text.length<=1400)MSL.action('share',text)
+ else if(navigator.share)await navigator.share({text})
+ else await copy(text)
+ })
+ hook('all36',()=>page('activity24'))
+ hook('book36',()=>{$('send').click();$('addressBook').open=true})
+ hook('pick36',()=>{$('addressBook').open=!$('addressBook').open})
+ hook('scan36',()=>page('scan24'))
+ hook('manage36',()=>page('create'))
+ hook('rename36',()=>{
+ const name=value('name36').trim()
+ if(!name||name.length>26)throw Error('Enter a wallet nickname.')
+ current.label=name;localStorage.accounts=JSON.stringify(list);$('accounts').selectedOptions[0].textContent=name+' · '+current.address.slice(-6)
+ page('profile24');note('Wallet renamed on this device.')
+ })
+ function alerts(){$('alert36').textContent='Payment alerts while open · '+(localStorage.alert36==='on'?'On':'Off')}
+ alerts();hook('alert36',()=>{
+ localStorage.alert36=localStorage.alert36==='on'?'off':'on';alerts()
+ if(localStorage.alert36==='on'){window.MSL?.action?.('enable','');note('Sound follows device notification settings. Keep the wallet open.')}
+ })
+ hook('again36',()=>pay36(shown36.other))
+ hook('copy36',()=>copy(shown36.text))
+ hook('pdf36',()=>{if(window.MSL?.action)MSL.action('pdf',shown36.text);else window.print()})
+ hook('share36',async()=>{
+ if(window.MSL?.action)MSL.action('share',shown36.text)
+ else if(navigator.share)await navigator.share({text:shown36.text})
+ else await copy(shown36.text)
+ })
+ for(const id of ['price36','buyer36'])$(id).oninput=()=>{sale36=null;$('bill36').hidden=true}
+ hook('make36',async()=>{
+ const amount=parseAmount(value('price36').trim()),net=localStorage.network,a=current.address
+ if(!/^[a-f0-9]{64}$/.test(net||''))throw Error('Choose a network in Wallet first.')
+ if(amount<=0n||amount>=2500000000n)throw Error('Enter an amount above zero and below 25 MSL.')
+ const expiry=Math.floor(Date.now()/1000)+900
+ const sale=sale36={amount:String(amount),a,height:proof24?.height,expiry}
+ await MSLqr.toCanvas($('qr36'),['msl36',net,a,amount,expiry].join(':'),{width:480,margin:4})
+ if(sale36!==sale||current.address!==a)return
+ $('due36').textContent=money283(amount)+' MSL'
+ $('caption36').textContent=[value('buyer36').trim(),short36(a),'Scan by '+new Date(expiry*1000).toLocaleTimeString()].filter(Boolean).join(' · ')
+ $('paid36').textContent='Check verified History before delivery. This QR is a payment request only.'
+ $('bill36').hidden=false;$('bill36').scrollIntoView({block:'center'});refresh28()
+ })
+ hook('check36',async()=>{await sync()})
+}
+
 function page(id){
- if(['profile24','merchant24','home','activity24','scan24'].includes(screen24))parent283=screen24==='profile24'?'profile24':'home'
+ if(['profile24','merchant24','wallet36','home','activity24','scan24'].includes(screen24))parent283=['profile24','wallet36','merchant24'].includes(screen24)?screen24:'home'
  stop24();screen24=id
+ if(id==='merchant24')report36()
  if(id==='create')mode283('portable')
- if(id==='home'||id==='activity24')refresh28()
+ if(['home','activity24','wallet36','merchant24'].includes(id))refresh28()
  const home=id==='home',intro=id==='create'&&!current
  $('selector24').hidden=!current||!home
  $('intro24').hidden=!intro;$('form24').hidden=intro
- $('tabs24').hidden=!current||!['home','profile24','merchant24','activity24','scan24'].includes(id)
- for(const [tab,target] of Object.entries({toHome24:'home',toAct24:'activity24',toBiz24:'merchant24',toScan24:'scan24',toMe24:'profile24'}))$(tab).toggleAttribute('aria-current',target===id)
+ $('tabs24').hidden=!current||!['home','profile24','wallet36','activity24','scan24'].includes(id)
+ for(const [tab,target] of Object.entries({toHome24:'home',toAct24:'activity24',toWallet36:'wallet36',toScan24:'scan24',toMe24:'profile24'}))$(tab).toggleAttribute('aria-current',target===id)
  if(id!=='merchant24'){checkout24=null;$('invoice24').value='';$('checkout24').hidden=true}
  if(id!=='confirm'&&id!=='out')scanned24=null
  $('watchResult24').textContent='No wallet selected'
@@ -105,6 +267,7 @@ async function openKey(a,pw){
  }catch{throw Error('Wrong password or invalid backup.')}
 }
 function render(){
+ reset36()
  ++syncRound;polling28=null;filter283='all';applyFilter()
  $('activityInfo').textContent=onLab28()?'Checking signed history…':'Tap Refresh to verify this wallet'
  $('balanceLabel').textContent='Checking balance…'
@@ -143,7 +306,7 @@ hook('backup',()=>{page('export');$('backuptext').value=JSON.stringify(current)}
 async function copy(s){try{await navigator.clipboard.writeText(s);note('Copied.')}catch{note('Select and copy the text manually.');if(!$('backuptext').hidden&&value('backuptext'))$('backuptext').select()}}
 for(const id of ['copy','copy2'])hook(id,()=>copy(current.address));hook('copy3',()=>copy(value('backuptext')));
 hook('receive',async()=>{page('in');$('address').textContent=current.address;await MSLqr.toCanvas($('qr'),'msl:'+current.address,{margin:4,width:420})});
-hook('manage',()=>page('create'));hook('back',()=>window.back24());hook('send',()=>{page('out');loadContacts();$('recipient').value='';$('amount').value='';$('guardian').value=''});
+hook('manage',()=>page('create'));hook('back',()=>window.back24());hook('send',()=>{page('out');$('addressBook').open=false;loadContacts();$('recipient').value='';$('amount').value='';$('guardian').value=''});
 $('accounts').onchange=()=>{current=list.find(x=>x.address===value('accounts'));render()};
 hook('settings',()=>{page('network');$('second').value=localStorage.second||'';$('pin').value=localStorage.pin||'';$('endpoint').value=localStorage.host||'';$('networkid').value=localStorage.network||''});
 hook('connect',async()=>{
@@ -214,7 +377,7 @@ async function sync(){
  $('output28').textContent=(s.history[0].To===a.address?'Received ':'Sent ')+format(s.history[0].Amount)+' MSL · Block '+s.history[0].Height
  $('output28').className='confirmed28'
  }
- tracking283(s)
+ tracking283(s);dashboard36(s)
  $('activityInfo').textContent='Verified block '+s.height+' · '+a.label
  proof24=s;$('balanceLabel').textContent='Available balance';paint24();$('tag').textContent='Verified block '+s.height+' · '+s.validators+' validators · '+a.address.slice(-8);
  if(s.person?.Frozen)note('Wallet frozen. Review the recovery status under Direct payments.',true);else if(s.limit.Unlock)note('Payment notice active. Re-enter the same transfer at block '+s.limit.Unlock+'.');const el=$('history'),expanded=new Set(Array.from(el.querySelectorAll('details[open]'),x=>x.dataset.id));el.replaceChildren();
@@ -230,33 +393,30 @@ async function sync(){
  sub.textContent=(out?'To':'From')+'\n'+other+'\n\n'+(out?'Network fee':'Fee paid by sender')+' · '+money283(t.Fee)+' MSL\n\nPayment ID\n'+t.ID
  row.className='entry';const btn=document.createElement('button')
  btn.textContent='Copy receipt';btn.onclick=()=>copy(JSON.stringify({network:s.net,verifiedAtBlock:s.height,transfer:t}))
- row.append(title,sub,btn);el.append(row)
+ row.append(title,sub,btn);btn36(row,'Open receipt',()=>open36(t,s));el.append(row)
  }
  applyFilter()
  if(!s.history?.length)el.textContent='No transfers in the latest 1,000 network payments.'
 }
 function delayed282(){
+ $('recent36').setAttribute('aria-label','Last verified payments')
+ if(!proof24){$('recent36').textContent='Network unavailable. History will refresh automatically.';$('sales36').textContent='Offline · Check History before accepting any payments.'}
  $('activityInfo').textContent=proof24?'Last verified block '+proof24.height:'Offline · Tap Refresh to retry'
  $('balanceLabel').textContent=proof24?'Last verified balance':'Balance unavailable'
- $('tag').textContent=proof24?'Sync delayed · block '+proof24.height+' · auto-retry on Home':'Waiting for a verified block · auto-retry on Home'
+ $('tag').textContent=proof24?'Sync delayed · block '+proof24.height+' · auto-retry on Home':'Offline · retrying automatically'
 }
 hook('refresh',async()=>{const a=current;try{await sync()}catch(e){if(current===a)delayed282();throw e}});
-$('scan').onchange=async()=>{
- try{const file=$('scan').files[0];if(!file||file.size>10000000)throw Error('Choose a QR image under 10 MB.');
- const img=new Image();img.src=URL.createObjectURL(file);await img.decode();URL.revokeObjectURL(img.src);
- const canvas=document.createElement('canvas'),scale=Math.min(1,1200/Math.max(img.width,img.height));canvas.width=img.width*scale;canvas.height=img.height*scale;
- const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0,canvas.width,canvas.height);
- const result=scanMSL(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
- if(!result||!/^msl:p5[\w-]{43}$/.test(result.data))throw Error('No MSL wallet QR found.');
- $('recipient').value=result.data.slice(4);note('Verify the recipient before continuing.')
- }catch(e){note(e.message,true)}
-};
 hook('review',async()=>{
- const a=current,to=value('recipient').trim(),v=parseAmount(value('amount').trim());
+ const a=current,raw=value('recipient').trim(),v=parseAmount(value('amount').trim())
+ if(/^([a-z][a-z0-9_]{3,23}@msl|[0-9]{9})$/.test(raw)){
+ if(scanned24)throw Error('QR recipient changed. Scan again.')
+ $('p2p22').click();$('personal22').classList.add('simple36');$('to22').value=raw;$('value22').value=money283(v);$('review22').click();return
+ }
+ const to=raw;
  if(!/^p5[\w-]{43}$/.test(to)||to===a.address||v<=0n||url(bin(to.slice(2).replaceAll('-','+').replaceAll('_','/')))!==to.slice(2))throw Error('Check address and amount.');
  const s=await state(a);if(a!==current||screen24!=='out')throw Error('Account or page changed.');
  if(v+BigInt(s.fee)>BigInt(s.balance))throw Error('Insufficient balance including network fee.');
- if(scanned24&&(s.height<scanned24.start||scanned24.network!==s.net||scanned24.to!==to||scanned24.amount!==String(v)||scanned24.payer!==a.address||s.height>=scanned24.end))throw Error('Checkout expired or changed. Scan again.')
+ if(scanned24&&(Date.now()>=scanned24.expires||s.height<scanned24.start||scanned24.network!==s.net||scanned24.to!==to||scanned24.amount!==String(v)||scanned24.payer!==a.address||s.height>=scanned24.end))throw Error('Checkout expired or changed. Scan again.')
  const l=s.limit,used=l.Day===s.day?BigInt(l.Used):0n;
  if(used+v>10000000000n)throw Error('UTC daily limit exceeded.');
  const enroll=value('guardian').trim(),g=l.Guardian||enroll;
@@ -266,22 +426,26 @@ hook('review',async()=>{
  const queued=JSON.parse(localStorage[trackKey()]||'null')
  if(queued&&queued.nonce===s.nonce&&Date.now()-queued.time<90000)throw Error('Payment pending. Check Activity before sending again.')
  page('confirm');draft={repeat:repeat283('repeatSend',s,a.address,to,v),reviewed:Date.now(),second:localStorage.second,a,to,v:String(v),s,host:localStorage.host,pin:localStorage.pin,g,enroll,release};
+ const trusted=!g&&!large&&!draft.repeat&&contacts13().some(r=>r.address===to)&&s.history?.some(t=>t.From===a.address&&t.To===to)
+ draft.trusted=!!trusted;$('check').parentElement.hidden=!!trusted
+ const name=contacts13().find(r=>r.address===to)?.name
+ rows36($('preview36'),[['Recipient',name||'Wallet address'],['Verify address',to],['Amount',money283(v)+' MSL'],['Network fee',money283(s.fee)+' MSL'],['Action',large&&!release?'Notice only · no payment yet':enroll?'Permanent second signer · '+enroll:'Send '+money283(v+BigInt(s.fee))+' MSL including fee']])
  $('multi').hidden=!g;$('request').value=JSON.stringify(['MSL6/approve',s.net,a.address,to,String(v),s.nonce,s.fee,g]);
  $('sign').textContent=large&&!release?'Sign notice only':'Sign and send';
  $('reviewtext').textContent=[enroll?'Permanent second signer · '+g:large&&!release?'Notice only · no debit yet':'Verified payment',(s.history||[]).some(t=>t.To===to)?'Recent recipient':'New recipient · confirm independently','Remaining after payment '+format(BigInt(s.balance)-v-BigInt(s.fee))+' MSL','Send '+format(v)+' MSL','Fee '+format(s.fee)+' MSL','From '+a.address,'To '+to,'Network '+s.net,'Nonce '+s.nonce].join('\n\n');if(scanned24)$('reviewtext').textContent='Order '+scanned24.id+' · Verify with merchant\n'+$('reviewtext').textContent;$('passlabel').hidden=!!a.device
 });
 hook('sign',async()=>{
  const d=draft,{a,to,v,s}=d,pass=value('password');$('password').value='';
- requireRepeat('repeatSend',d);confirmRecipient('check',to);
+ requireRepeat('repeatSend',d);if(!d.trusted)confirmRecipient('check',to);
  const fresh=await state(a);
- if(d!==draft||a!==current||(scanned24&&fresh.height>=scanned24.end)||!validReview13(d,fresh,Date.now(),localStorage))throw Error('Review expired or account details changed. Review the payment again.');
+ if(d!==draft||a!==current||(scanned24&&(Date.now()>=scanned24.expires||fresh.height>=scanned24.end))||!validReview13(d,fresh,Date.now(),localStorage))throw Error('Review expired or account details changed. Review the payment again.');
  const fields=[s.net,a.address,to,v,s.nonce,s.fee],msg=JSON.stringify(fields),extra={};
  if(d.g){const reply=JSON.parse(value('answer'));if(await addressOf(bin(reply.key))!==d.g||!await sub.verify(signAlg,await sub.importKey('raw',bin(reply.key),ec,false,['verify']),bin(reply.sig),utf(value('request'))))throw Error('Wrong approval.');
  extra.CoKey=reply.key;extra.CoSig=hex(bin(reply.sig))}
  if(d.enroll){extra.Enroll=d.enroll;extra.Bind=hex(await sign6(a,pass,JSON.stringify(['MSL6/enroll',...fields,d.g])))}
  if(d.release)extra.Release=hex(await sign6(a,pass,JSON.stringify(['MSL6/release',...fields,d.release])))
  const sig=a.device?bin(await callDevice('sign',a.device,msg)):await sub.sign(signAlg,await openKey(a,pass),utf(msg));
- if(d!==draft||a!==current||(scanned24&&fresh.height>=scanned24.end)||!validReview13(d,fresh,Date.now(),localStorage)||localStorage.network!==s.net||localStorage.host!==d.host||localStorage.pin!==d.pin)throw Error('Details changed. Review again.');
+ if(d!==draft||a!==current||(scanned24&&(Date.now()>=scanned24.expires||fresh.height>=scanned24.end))||!validReview13(d,fresh,Date.now(),localStorage)||localStorage.network!==s.net||localStorage.host!==d.host||localStorage.pin!==d.pin)throw Error('Details changed. Review again.');
  if(!await sub.verify(signAlg,await sub.importKey('raw',bin(a.pub),ec,false,['verify']),sig,utf(msg)))throw Error('Device signature failed.');
  const transfer={Ed:a.pub,from:a.address,to,value:v,fee:s.fee,nonce:s.nonce,signature:hex(sig)}
  const paymentID=hex(await sub.digest('SHA-256',utf(JSON.stringify(transfer))))
@@ -300,7 +464,7 @@ hook('sign',async()=>{
  if(current===a&&localStorage.network===s.net){page('home');tracking283(proof24);if(notice)note('Notice submitted. Check the unlock block before sending.')}
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden)for(const id of ['password','pw','again'])$(id).value=''});
-render();
+bind36();render();
 
 async function sign6(a,pw,msg){return a.device?bin(await callDevice('sign',a.device,msg)):sub.sign(signAlg,await openKey(a,pw),utf(msg))}
 let inspected;
@@ -387,9 +551,13 @@ const address=x=>/^p5[\w-]{43}$/.test(x),clock=()=>Math.floor(Date.now()/1000)
 const id=x=>value(x+'22').trim()
 const vault=x=>'p2p22:'+localStorage.network+':'+current.address+':'+x
 const allowKey=()=>vault('block')
-function reset(){draft22=null;$('approval282').hidden=true;$('pin22').value='';$('again22').value='';$('summary22').textContent='Review before signing.';$('confirm22').value='';$('pw22').value=''}
+function reset(){draft22=null;$('summary22').hidden=true;$('approval282').hidden=true;$('pin22').value='';$('again22').value='';$('summary22').textContent='Review before signing.';$('confirm22').value='';$('pw22').value=''}
 function fields(){
  const k=id('kind');reset()
+ $('scan22').parentElement.hidden=k!=='invoice'
+ $('to22').placeholder=k==='register'?'yourname@msl':'MSL ID, wallet number or address'
+ $('to22').parentElement.firstChild.textContent=k==='register'?'Choose an MSL ID':k==='request'?'Payer or your address for an open request':'Recipient or ID'
+ $('title36').textContent=$('kind22').selectedOptions[0].textContent
  $('actionName').textContent=$('kind22').selectedOptions[0].textContent
  $('chooseAction').open=false
  $('refLabel').textContent=k==='pay'?'Notice reference · only for 25 MSL or more':'Reference number'
@@ -406,7 +574,8 @@ for(const [i,opt] of Array.from($('kind22').options).entries()){
 $('kind22').onchange=fields
 for(const f of ['owner','to','value','ref','at','every','count','guard','backup','packet'])$(f+'22').oninput=reset
 hook('p2p22',()=>{
- page('personal22');$('owner22').value=current.address;$('kind22').value='pay';$('qr22').hidden=true
+ for(const x of ['pack36','notes36','owner36'])$(x).open=false
+ $('personal22').classList.remove('simple36');page('personal22');$('owner22').value=current.address;$('kind22').value='pay';$('qr22').hidden=true
  for(const f of ['to','value','ref','guard','backup','at','privateId'])$(f+'22').value=''
  $('profile22').replaceChildren();$('block22').checked=localStorage[allowKey()]==='yes';fields()
 })
@@ -514,7 +683,7 @@ async function review(packet){
  const msg=JSON.stringify(parts)
  for(const x of votes)if(!await sub.verify(signAlg,await sub.importKey('raw',bin(x.Key),ec,false,['verify']),bin(x.Signature),utf(msg)))throw Error('Invalid approval.')
  $('summary22').textContent=[k.toUpperCase(),ops[k],'Network '+net,'Account '+from,'Destination '+to,name&&'ID '+name,format(v)+' MSL · fee '+format(fee)+' MSL',ref&&'Reference '+ref,g&&'Guardian '+g,b&&'Backup '+b,at&&'Time '+new Date(at*1000).toLocaleString(),count&&count+' payment(s) every '+every/60+' min',risk,'Expires '+new Date(expiry*1000).toLocaleString(),votes.length+' signature(s) collected'].filter(Boolean).join('\n')
- $('approval282').hidden=false
+ $('summary22').hidden=false;$('approval282').hidden=false
  $('pw22').parentElement.hidden=!!current.device
  $('submit22').hidden=!votes.length
  $('summary22').scrollIntoView({block:'start'})
@@ -563,7 +732,7 @@ function stop24(){
 function theme24(){document.documentElement.classList.toggle('light',localStorage.theme24==='light')}
 theme24();paint24()
 hook('theme24',()=>{localStorage.theme24=localStorage.theme24==='light'?'dark':'light';theme24()})
-hook('mask24',()=>{localStorage.hide24=localStorage.hide24==='yes'?'no':'yes';paint24()})
+hook('mask24',()=>{localStorage.hide24=localStorage.hide24==='yes'?'no':'yes';paint24();dashboard36(proof24)})
 function mode283(mode){
  const creating=mode==='portable',recovering=mode==='restore'
  for(const btn of $('modes').children){
@@ -587,11 +756,16 @@ function form24(restore){
  else $('label').focus()
 }
 hook('start24',()=>form24(false));hook('restore24',()=>form24(true))
-for(const [id,target] of Object.entries({toHome24:'home',toAct24:'activity24',asset24:'activity24',toMe24:'profile24',toBiz24:'merchant24',toScan24:'scan24',nodes24:'monitor24',watch24:'watcher24'}))hook(id,()=>page(target))
+for(const [id,target] of Object.entries({toHome24:'home',toAct24:'activity24',asset24:'activity24',shop36:'merchant24',toMe24:'profile24',toWallet36:'wallet36',toScan24:'scan24',nodes24:'monitor24',watch24:'watcher24'}))hook(id,()=>page(target))
 for(const [id,target] of Object.entries({net24:'settings',quick24:'receive',wallets24:'manage',update24:'refresh'}))hook(id,()=>$(target).onclick())
 for(const [id,kind] of Object.entries({request24:'request',bill24:'request',alias24:'register',freeze24:'freeze',enroll24:'enroll',repeat24:'schedule'})){
  hook(id,()=>{ $('p2p22').click();$('kind22').value=kind;$('kind22').onchange()
- if(kind==='request')$('to22').value=current.address })
+ $('personal22').classList.add('simple36')
+ if(kind==='request'){
+ $('to22').value=current.address
+ const d=new Date(Date.now()+3600000)
+ $('at22').value=new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)
+ } })
 }
 function validAddr24(x){
  return typeof x==='string'&&/^p5[\w-]{43}$/.test(x)&&url(bin(x.slice(2).replaceAll('-','+').replaceAll('_','/')))===x.slice(2)
@@ -622,9 +796,13 @@ function checkoutFields24(o){
 $('invoice24').oninput=()=>{checkout24=null;$('checkout24').hidden=true}
 hook('show24',async()=>{
  $('invoice24').oninput()
- const data=value('invoice24'),o=JSON.parse(data),qr=checkoutFields24(o)
+ const data=value('invoice24').trim()
+ if(!data)throw Error('Enter an amount above to create a QR, or paste an invoice here.')
+ let o
+ try{o=JSON.parse(data);if(!o||typeof o!=='object')throw Error()}catch{throw Error('Incomplete invoice. Paste the full invoice or use the amount field.')}
+ const qr=checkoutFields24(o)
  await MSLqr.toCanvas($('code24'),qr,{width:480,margin:4})
- if(data!==value('invoice24')||screen24!=='merchant24')return
+ if(data!==value('invoice24').trim()||screen24!=='merchant24')return
  checkout24=o;$('checkout24').hidden=false;$('code24').scrollIntoView({block:'center'})
  $('invoiceInfo24').textContent=[o.ID,format(o.Amount)+' MSL','Receive at '+o.Address,'Expected payer '+o.Payer,'Valid through block '+o.Expiry].join('\n')
  $('paid24').textContent='Confirm settlement with the merchant backend before fulfillment.'
@@ -647,6 +825,13 @@ async function route24(raw){
  const [tag,...f]=raw.split(':')
  if(tag==='msl'&&f.length===1&&validAddr24(f[0])){
  $('send').click();$('recipient').value=f[0];note('Check the recipient before continuing.');return
+ }
+ if(tag==='msl36'){
+ const [net,to,amount,exp]=f
+ if(f.length!==4||net!==localStorage.network||!validAddr24(to)||!/^([1-9]\d{0,9})$/.test(amount)||BigInt(amount)>=2500000000n||!/^\d{10}$/.test(exp)||Number(exp)*1000<=Date.now())throw Error('Wrong network, invalid amount or expired QR.')
+ $('send').click();$('recipient').value=to;$('amount').value=money283(amount)
+ scanned24={id:'Payment QR',network:net,to,payer:current.address,amount,start:0,end:Number.MAX_SAFE_INTEGER,expires:Number(exp)*1000}
+ note('Confirm the merchant address and amount.');return
  }
  if(tag==='msl24'&&f.length===7){
  const [network,id,to,payer,amount,start,end]=f
@@ -694,6 +879,8 @@ hook('camera24',async()=>{
  }finally{if(stamp===session24)stop24()}
 })
 window.back24=()=>{
+ if(screen24==='receipt36'){page(return36);return true}
+ if(screen24==='merchant24'){page('home');return true}
  if(screen24==='home'||screen24==='create'&&!$('intro24').hidden)return false
  if(current)page($('tabs24').hidden?parent283:'home');else page('create')
  return true
@@ -707,14 +894,14 @@ document.addEventListener('visibilitychange',()=>{
 
 function onLab28(){return ['host','network','pin'].every(k=>localStorage[k]===lab28[k])}
 async function refresh28(){
- if(!current||!onLab28()||polling28||document.hidden||!['home','activity24'].includes(screen24))return
+ if(!current||!onLab28()||polling28||document.hidden||!['home','activity24','wallet36','merchant24','profile24'].includes(screen24))return
  const token=polling28={}
  const a=current
  try{await sync()}catch{if(token===polling28&&a===current&&onLab28())delayed282()}
  finally{if(token===polling28)polling28=null}
 }
 window.addEventListener('online',refresh28)
-setInterval(refresh28,30000)
+setInterval(refresh28,20000)
 document.addEventListener('visibilitychange',refresh28)
 hook('default28',async()=>{
  Object.assign(localStorage,lab28);render()
@@ -724,7 +911,7 @@ function translate28(){
  document.documentElement.lang=hi?'hi':'en'
  $('lang28').textContent=hi?'English':'हिन्दी'
  for(const [key,en,hindi] of [
- ['claim28','Claim 100 MSL','100 MSL लें'],['explore28','Explorer','एक्सप्लोरर'],['send','Send','भेजें'],['receive','Receive','प्राप्त करें'],['request24','Request','अनुरोध'],['repeat24','Schedule','शेड्यूल'],['toHome24','Home','होम'],['toAct24','Activity','लेनदेन'],['toBiz24','Business','व्यापार'],['toMe24','Profile','प्रोफ़ाइल'],['toScan24','Scan','स्कैन'],['hint28','Use free test coins. No real funds.','सिर्फ़ टेस्ट कॉइन। इनकी असली कीमत नहीं है।']]){
+ ['claim28','Claim 100 MSL','100 MSL लें'],['explore28','Explorer','एक्सप्लोरर'],['send','Send','भेजें'],['receive','Receive','प्राप्त करें'],['request24','Request','अनुरोध'],['repeat24','Schedule','शेड्यूल'],['toHome24','Home','होम'],['toAct24','History','लेनदेन'],['toWallet36','Wallet','वॉलेट'],['toMe24','Profile','प्रोफ़ाइल'],['toScan24','Scan','स्कैन'],['hint28','Use free test coins. No real funds.','सिर्फ़ टेस्ट कॉइन। इनकी असली कीमत नहीं है।']]){
  const b=$(key),text=hi?hindi:en
  if(b.firstElementChild?.tagName.toLowerCase()==='svg')b.lastChild.textContent=text
  else b.textContent=text
