@@ -1,9 +1,9 @@
 ROCKS_LIB ?= /usr/lib/x86_64-linux-gnu
 .PHONY: all test clean
 all: msl
-libengine.a: engine.rs storage9.rs poes.rs capacity39.rs
+libengine.a: engine.rs scan40.rs storage9.rs poes.rs capacity39.rs
 	rustc -L native=$(ROCKS_LIB) --edition=2021 --crate-type staticlib -C panic=abort -O -o $@ $<
-msl: $(wildcard *.go light6/*.go) networks/msl-mainnet.json go.mod libengine.a wallet.html command.html archive13.html security14.html ops12/observer.json validators.html economy.html
+msl: ops40/schema.sql $(wildcard scan40/*.go *.go light6/*.go) networks/msl-mainnet.json go.mod libengine.a wallet.html command.html archive13.html security14.html ops12/observer.json validators.html economy.html
 	CGO_ENABLED=1 go build -buildvcs=false -trimpath -o $@ .
 test: all
 	rustc --edition=2021 --test engine.rs -o engine-tests
@@ -32,3 +32,7 @@ check13: test
 	cd evm12 && go test ./... && go vet ./... && node connect.test.cjs
 	@d=$$(mktemp -d); trap 'rm -rf "$$d"' EXIT; rustc --edition=2021 --test sdk13/amount.rs -o "$$d/test" && "$$d/test"
 	sha256sum --quiet -c SHA256SUMS
+
+.PHONY: explorer40
+explorer40:
+	CGO_ENABLED=0 go build -trimpath -o msl-scan ./cmd/scan40

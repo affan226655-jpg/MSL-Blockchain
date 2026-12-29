@@ -81,5 +81,6 @@ require (
 	github.com/google/go-tpm v0.9.6
 	github.com/google/go-tpm-tools v0.4.4
 	github.com/kilic/bls12-381 v0.1.0 // indirect
+	github.com/lib/pq v1.12.0
 	golang.org/x/sys v0.51.0 // indirect
 )

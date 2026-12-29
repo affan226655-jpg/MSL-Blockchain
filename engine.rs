@@ -1,3 +1,4 @@
+mod scan40;
 mod capacity39;
 mod poes;
 #[cfg(not(test))] mod storage9;

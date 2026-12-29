@@ -80,6 +80,21 @@ server.listen(0,'127.0.0.1',async()=>{
   await Promise.resolve();finish();await Promise.resolve()
  })
  assert.equal(await r.textContent('#balance'),'7.00')
+ // Index views cannot fall back to account RPC, including on a miss.
+ await r.evaluate(async()=>{
+ const previous=state, gateway=gateway28,proof=proof24,paths=[]
+ let rpc=0
+ try{
+ state=async()=>{rpc++;throw Error('unexpected proof call')}
+ gateway28=async path=>{paths.push(path);return {...lab28,indexed_height:123,status:'synced',data:path.startsWith('/v1/transactions')?[]:{Address:current.address},transactions:[]}}
+ page('activity24');await $('update24').onclick()
+ if(!$('indexed40').textContent.includes('Block 123'))throw Error('indexed activity missing')
+ await $('explore28').onclick();$('query28').value=current.address;await $('search28').onclick()
+ gateway28=async()=>{throw Error('unavailable')}
+ await $('search28').onclick()
+ if(paths.length!==3||paths.some(p=>!p.startsWith('/v1/'))||rpc||proof!==proof24)throw Error('index isolation failed')
+ }finally{state=previous;gateway28=gateway;page('home')}
+ })
  await r.evaluate(async()=>{
  const h={From:current.address,To:'p5'+'B'.repeat(43),ID:'a'.repeat(64),Amount:'275000000',Fee:'100000',Height:10}
  state=async()=>({balance:'700000000',net:lab28.network,history:[h],height:11,limit:{},validators:8})

@@ -228,6 +228,8 @@ func main() {
 		recoveryCLI13(os.Args)
 	case "budget14":
 		budgetCLI14(dir)
+	case "scan-archive40", "scan-watch40":
+		scanCLI40(os.Args)
 	case "archive13":
 		export13(dir)
 	case "explorer":
