@@ -18,12 +18,14 @@ import (
 	cjson "github.com/cometbft/cometbft/libs/json"
 	cm "github.com/cometbft/cometbft/types"
 	"io"
+	"math/big"
 	sc "msl.local/executor/scan40"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -56,6 +58,14 @@ func build40(r Record111, c config12, old *sc.Snapshot, archive bool, next func(
 	}
 	s := r.State
 	x := &sc.Snapshot{Network: c.Network, Pin: c.Pin, Root: root11(s), Archive: archive}
+	if s.VM != nil {
+		x.Runtimes = map[string]string{}
+		for a, c := range s.VM.Accounts {
+			if len(c.Code) > 0 {
+				x.Runtimes[strings.ToLower(a.Hex())] = "0x" + hex.EncodeToString(c.Code)
+			}
+		}
+	}
 	x.Supply = strconv.FormatUint(cap8-s.Ledger.Burn, 10)
 	if old != nil {
 		if old.Network != x.Network || old.Pin != x.Pin || old.Archive != archive || old.Tip().Height > s.Height {
@@ -116,6 +126,30 @@ func build40(r Record111, c config12, old *sc.Snapshot, archive bool, next func(
 				}
 			} else if json.Unmarshal(raw, &m) != nil {
 				return nil, denied
+			}
+			if m.VM != nil {
+				tx, _, err := m.VM.Decode(s.Network)
+				if err != nil {
+					return nil, denied
+				}
+				t.VMHash = tx.Hash().Hex()[2:]
+				if s.VM != nil {
+					for _, r := range s.VM.Receipts {
+						if r.Tx == tx.Hash() && r.Height == uint64(h) {
+							t.Result = "MSLVM reverted"
+							if r.Status == 1 {
+								t.Result = "MSLVM succeeded"
+							}
+							t.GasUsed = r.GasUsed
+							t.Events = string(enc(r.Logs))
+							t.VMFeeWei = new(big.Int).Mul(r.Price, new(big.Int).SetUint64(r.GasUsed)).String()
+							if r.Contract != nil {
+								t.Contract = r.Contract.Hex()
+							}
+							break
+						}
+					}
+				}
 			}
 			if v := m.Transfer; v != nil {
 				t.Payment = hash(*v)

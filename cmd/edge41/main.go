@@ -157,8 +157,11 @@ func (p *pool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(413)
 			return
 		}
-		var envelope struct{ Transfer struct{ Signature string } }
-		if json.Unmarshal(body, &envelope) != nil || envelope.Transfer.Signature == "" {
+		var envelope struct {
+			Transfer struct{ Signature string }
+			VM       *struct{ Raw string }
+		}
+		if json.Unmarshal(body, &envelope) != nil || envelope.Transfer.Signature == "" && !(p.GuardDir != "" && envelope.VM != nil && envelope.VM.Raw != "") {
 			w.WriteHeader(400)
 			return
 		}

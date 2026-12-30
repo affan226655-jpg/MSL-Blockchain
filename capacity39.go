@@ -136,7 +136,7 @@ func (s Snapshot5) inspect39(raw []byte, h int64) (entry39, bool) {
 	t.id = sha256.Sum256(raw)
 	c := budget39{bytes: wire39(len(raw)), work: 1 + (len(raw)+1023)/1024, writes: 2, count: 1}
 	kinds := 0
-	for _, present := range []bool{m.PoES != nil, m.Budget != nil, m.Change != nil, m.Pulse != nil, m.Transfer != nil} {
+	for _, present := range []bool{m.VM != nil, m.PoES != nil, m.Budget != nil, m.Change != nil, m.Pulse != nil, m.Transfer != nil} {
 		if present {
 			kinds++
 		}
@@ -153,6 +153,16 @@ func (s Snapshot5) inspect39(raw []byte, h int64) (entry39, bool) {
 		c.work += 32
 		c.writes += 64
 		switch {
+		case m.VM != nil:
+			if !s.vmActive() {
+				return t, false
+			}
+			tx, _, err := m.VM.Decode(s.Network)
+			if err != nil {
+				return t, false
+			}
+			c.work += 2048 + int(tx.Gas()/250)
+			c.writes += 1024
 		case m.Pulse != nil:
 			limit = 64 << 10
 			t.priority = 1

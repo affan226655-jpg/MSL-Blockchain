@@ -248,6 +248,8 @@ func main() {
 		storageCLI39(os.Args)
 	case "shadow-key38", "shadow-invite38", "shadow-open38":
 		inviteCLI38(os.Args)
+	case "vm-rpc50":
+		must(serveVM50(os.Args))
 	case "guard46", "backup49", "restore49":
 		must(ops49(os.Args))
 	case "operator-pin42", "committee42", "draw-message42", "draw-combine42", "recovery-message42":

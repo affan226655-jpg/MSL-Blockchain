@@ -87,6 +87,12 @@ func (s Snapshot5) audit8() (uint64, bool) {
 		liquid += v
 	}
 	total := liquid
+	if s.VM != nil {
+		if s.VM.Backing > cap8-total || !s.VM.Valid() {
+			return 0, false
+		}
+		total += s.VM.Backing
+	}
 	if s.People != nil {
 		for _, p := range s.People.Profiles {
 			for _, j := range p.Jobs {

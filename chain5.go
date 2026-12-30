@@ -12,6 +12,7 @@ import (
 	"io"
 	"maps"
 	"msl.local/executor/light6"
+	"msl.local/executor/mslvm"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -39,10 +40,11 @@ func (c Change5) message(net string) []byte {
 }
 
 type Item5 struct {
-	PoES                         *PoProposal `json:",omitempty"`
-	P2P                          *Action22   `json:",omitempty"`
-	Pay                          *Action15   `json:",omitempty"`
-	Certificate                  *Cert11     `json:",omitempty"`
+	VM                           *mslvm.Request `json:",omitempty"`
+	PoES                         *PoProposal    `json:",omitempty"`
+	P2P                          *Action22      `json:",omitempty"`
+	Pay                          *Action15      `json:",omitempty"`
+	Certificate                  *Cert11        `json:",omitempty"`
 	Budget                       *Plan8
 	Pulse                        *Pulse7
 	Transfer                     *Transfer
@@ -52,11 +54,12 @@ type Item5 struct {
 }
 type Payment5 = light6.Payment
 type Snapshot5 struct {
-	Capacity  *Capacity39 `json:",omitempty"`
-	PoES      *PoState    `json:",omitempty"`
-	People    *People22   `json:",omitempty"`
-	Pay       *Book15     `json:",omitempty"`
-	Plan      *Plan11     `json:",omitempty"`
+	VM        *mslvm.State `json:",omitempty"`
+	Capacity  *Capacity39  `json:",omitempty"`
+	PoES      *PoState     `json:",omitempty"`
+	People    *People22    `json:",omitempty"`
+	Pay       *Book15      `json:",omitempty"`
+	Plan      *Plan11      `json:",omitempty"`
 	Eco       Economy8
 	Reg       Registry7
 	Network   string
@@ -112,6 +115,13 @@ func (s Snapshot5) apply(raw []byte, h int64) (Snapshot5, *ab.ValidatorUpdate, e
 	return s.applyBody11(m, h)
 }
 func (s Snapshot5) applyBody11(m Item5, h int64) (Snapshot5, *ab.ValidatorUpdate, error) {
+	if m.VM != nil {
+		if !bytes.Equal(enc(m), enc(Item5{VM: m.VM})) {
+			return s, nil, denied
+		}
+		next, e := s.executeVM(*m.VM, h)
+		return next, nil, e
+	}
 	if !s.window39(m, h) {
 		return s, nil, denied
 	}
@@ -346,6 +356,14 @@ func (a *App5) FinalizeBlock(_ context.Context, r *ab.RequestFinalizeBlock) (*ab
 	s.beginPo(r)
 	s.Day = max(s.Day, r.Time.Unix()/86400)
 	for i := 0; i < len(r.Txs); {
+		if next, n, _ := s.batchVM(r.Txs[i:], r.Height); n > 0 {
+			s = next
+			i += n
+			for range n {
+				out.TxResults = append(out.TxResults, new(ab.ExecTxResult))
+			}
+			continue
+		}
 		if next, n := s.batch6(r.Txs[i:], r.Height); n > 0 {
 			s = next
 			i += n

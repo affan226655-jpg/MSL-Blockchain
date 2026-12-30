@@ -1,0 +1,20 @@
+[Unit]
+Description=MSLVM Studio and verified sandbox RPC
+After=network-online.target msl-guard46.service msl-edge@submit.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
+[Service]
+User=msl-vm
+ExecStart=/opt/msl/msl vm-rpc50 /etc/msl49/mirrors.json 127.0.0.1:9850 http://127.0.0.1:9703
+Restart=on-failure
+RestartSec=10
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+UMask=0077
+[Install]
+WantedBy=multi-user.target

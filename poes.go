@@ -29,6 +29,7 @@ const (
 )
 
 type PoPolicy struct {
+	VM50                      bool         `json:",omitempty"`
 	ReviewExtension43         bool         `json:",omitempty"`
 	Beacon42                  *Beacon42    `json:",omitempty"`
 	MaxKiB39                  int          `json:",omitempty"`

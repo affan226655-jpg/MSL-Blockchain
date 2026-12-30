@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MSLVM Studio · Sandbox</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#08111e;color:#f2f6ff;font:16px/1.5 system-ui}main{max-width:980px;margin:auto;padding:26px 18px}header,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}strong{font-size:21px;letter-spacing:-.7px}small{color:#68eed5;letter-spacing:2px;font-size:11px}h1{font-size:clamp(27px,4vw,40px);letter-spacing:-1.2px;margin:30px 0 5px}h2{font-size:20px;margin:0 0 14px}p,label{font-size:14px;color:#b5c6da}section{padding:22px;background:#101f33;border:1px solid #233954;border-radius:22px;min-width:0}article{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;margin:22px 0}button,select,input,textarea{background:#091626;color:inherit;font:inherit;border:1px solid #39516e;padding:12px;border-radius:12px;min-height:48px;width:100%;margin:5px 0 13px}button{cursor:pointer;background:#2257ef;border:none;font-weight:650}header button{width:auto;margin:0;background:#17354a;color:#6ff3d8}button:disabled{opacity:.45;cursor:default}textarea{resize:vertical}pre,output{display:block;font:14px/1.65 ui-monospace,monospace;color:#cdf1ff;overflow-wrap:anywhere;white-space:pre-wrap;max-height:390px;overflow:auto}#status{color:#ffd08e;overflow-wrap:anywhere}#sign{background:#62eed0;color:#062029}summary{cursor:pointer;font-weight:600;padding:12px 0}button:hover:enabled{filter:brightness(1.12)}@media(max-width:700px){article{grid-template-columns:1fr}section{padding:16px}}
+</style>
+<main><header><strong>MSLVM Studio</strong><small>SANDBOX ONLY</small><button id="connect">Connect wallet</button></header>
+<h1>Build a transaction</h1><p>Test MSL only. Check the network and terms before signing. No real funds.</p>
+<p id="status" role="status">Checking network…</p><output id="account"></output>
+<article><section><h2>01 &nbsp; Terms</h2><form id="terms">
+<label>Template<select id="mode"><option value="1">Direct payment</option><option value="2">Lock in escrow</option><option value="3">Release escrow</option><option value="4">Refund expired escrow</option><option value="5">Deploy sample ERC-20</option><option value="6">Deploy creation bytecode</option></select></label>
+<div id="fields"><label>Merchant Ethereum address<input id="merchant" placeholder="0x…" autocomplete="off"></label>
+<label>Order ID · 32 bytes<input id="order" placeholder="0x…" autocomplete="off"></label>
+<label id="valueLabel">Amount in test MSL<input id="amount" inputmode="decimal" placeholder="0.00"></label>
+<label id="expiryLabel" hidden>Expiry block<input id="expiry" inputmode="numeric"></label></div>
+<label id="codeLabel" hidden>Creation bytecode<textarea rows="4" id="code" placeholder="0x…"></textarea></label>
+<button id="preview" type="button">Simulate and review</button></form>
+<p>Only the original payer can release before expiry or claim a refund from the expiry block onward.</p></section>
+<section><h2>02 &nbsp; Review</h2><pre id="review">Simulate to see the amount, maximum fee and signing details.</pre>
+<button id="sign" disabled>Continue to wallet</button><p id="warning">Simulation is advisory. Verify the destination independently.</p>
+<details><summary>MSL Pay deposit address</summary><p>One-way sandbox deposit. Use the matching MSL test network only. Deposits move into the VM on the first valid signed transaction. No native withdrawal.</p><output id="deposit"></output></details></section></article>
+<section><h2>Explorer</h2><label>Transaction hash<input id="hash" placeholder="0x…"></label><button id="lookup">Check receipt</button><pre id="receipt"></pre>
+<details><summary>Verify deployed runtime</summary><label>Contract address<input id="contract" placeholder="0x…"></label><label>Expected runtime bytecode<textarea id="runtime" placeholder="0x…"></textarea></label><button id="verify">Compare bytecode</button><output id="result"></output></details></section>
+</main>
+<script>
+'use strict'
+const $=id=>document.getElementById(id),show=(id,t)=>$(id).textContent=t
+let network,from,draft,revision=0
+const provider=window.ethereum
+const wallet=(method,params=[])=>provider.request({method,params})
+async function rpc(method,...params){
+ const res=await fetch('/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})
+ if(!res.ok)throw Error('Network unavailable')
+ const data=await res.json()
+ if(data.error)throw Error(data.error.message)
+ return data.result
+}
+function invalidate(){revision++;draft=null;$('sign').disabled=true;show('review','Review the latest terms before signing.')}
+function action(id,fn){$(id).onclick=async()=>{const b=$(id);b.disabled=true;try{await fn()}catch(e){invalidate();show('status',e.message)}finally{if(id!=='sign')b.disabled=false}}}
+async function ready(){
+ const n=await rpc('msl_network')
+ if(!from||n.network!==network.network||n.chain!==await wallet('eth_chainId')||(await wallet('eth_accounts'))[0]?.toLowerCase()!==from.toLowerCase())throw Error('Reconnect the correct wallet and network.')
+ return n
+}
+const hex=n=>'0x'+n.toString(16)
+const fmt=n=>String(n/10n**18n)+'.'+String(n%10n**18n).padStart(18,'0').replace(/0+$/,'').padEnd(2,'0')
+function reset(){invalidate();from=null;show('deposit','');show('account','');show('status','Reconnect wallet to continue.')}
+provider?.on?.('accountsChanged',reset);provider?.on?.('chainChanged',reset)
+action('connect',async()=>{
+ reset();network=await rpc('msl_network')
+ if(!provider)throw Error('Open in a browser with an Ethereum wallet.')
+ await wallet('eth_requestAccounts')
+ if(await wallet('eth_chainId')!==network.chain){
+ try{await wallet('wallet_switchEthereumChain',[{chainId:network.chain}])}
+ catch(e){if(e.code!==4902)throw e;await wallet('wallet_addEthereumChain',[{chainId:network.chain,chainName:'MSLVM Sandbox',nativeCurrency:{name:'Test MSL',symbol:'MSL',decimals:18},rpcUrls:[location.origin+'/']}])}
+ }
+ from=(await wallet('eth_accounts'))[0];await ready()
+ show('account',from+' · '+fmt(BigInt(await rpc('eth_getBalance',from,'latest')))+' MSL')
+ show('deposit',await rpc('msl_deposit',from));show('status','Sandbox · '+network.network)
+})
+$('terms').oninput=invalidate
+$('mode').onchange=()=>{invalidate();const m=+$('mode').value;$('fields').hidden=m>4;$('valueLabel').hidden=m>2;$('expiryLabel').hidden=m===1;$('codeLabel').hidden=m!==6}
+action('preview',async()=>{
+ invalidate();const rev=revision,n=await ready(),m=+$('mode').value,tx={from},details=[$('mode').selectedOptions[0].text,'Network '+n.network,'From '+from]
+ let value=0n
+ if(m<5){
+ const to=$('merchant').value.trim(),id=$('order').value.trim(),end=m===1?0n:BigInt($('expiry').value)
+ if(!/^0x[0-9a-f]{40}$/i.test(to)||!/^0x[0-9a-f]{64}$/i.test(id)||end<0n||end>=2n**64n)throw Error('Check merchant, order ID and expiry.')
+ if(m<3){
+ const input=$('amount').value.trim();if(!/^\d{1,10}(\.\d{1,18})?$/.test(input))throw Error('Enter a positive amount with up to 18 decimals.')
+ const [whole,fraction='']=input.split('.');value=BigInt(whole+fraction.padEnd(18,'0'))
+ }
+ tx.to=n.pay;tx.data=hex(BigInt(m)).replace('0x','0x0')+id.slice(2)+to.slice(2)+end.toString(16).padStart(16,'0')
+ details.push('Merchant '+to,'Order '+id,'Expiry '+(end||'none'))
+ if(m===3||m===4){const held=await rpc("msl_order",from,id);if(held.status!==2||held.merchant.toLowerCase()!==to.toLowerCase()||BigInt(held.expiry)!==end)throw Error("Escrow terms do not match an open hold.");details.push("Locked amount "+fmt(BigInt(held.amount))+" MSL")}
+ }else{
+ tx.data=m===5?'0x'+(await rpc('msl_sample')).code:$('code').value.trim()
+ if(!/^0x([a-fA-F0-9]{2})+$/.test(tx.data))throw Error('Enter valid creation bytecode.')
+ details.push('Creation bytes '+(tx.data.length-2)/2,'Check the full bytecode in your wallet.')
+ }
+ tx.value=hex(value);tx.gasPrice=await rpc('eth_gasPrice');tx.gas=await rpc('eth_estimateGas',tx)
+ const fee=BigInt(tx.gas)*BigInt(tx.gasPrice)
+ if(BigInt(await rpc('eth_getBalance',from,'latest'))<fee+value)throw Error('Insufficient test MSL for value and gas.')
+ if(rev!==revision)return
+ details.push('Value '+fmt(value)+' MSL','Maximum fee '+fmt(fee)+' MSL','Verified block '+n.height)
+ show('review',details.join('\n'));show('status','Simulation succeeded. Check all terms.')
+ draft=tx;$('sign').disabled=false
+})
+action('sign',async()=>{
+ const tx=draft;await ready();if(!tx||tx!==draft)throw Error('Simulate again.')
+ await rpc('eth_call',tx,'latest');if(tx!==draft)throw Error('Terms changed.')
+ invalidate();const h=await wallet('eth_sendTransaction',[tx]);$('hash').value=h;show('status','Submitted. Check receipt for confirmation.')
+})
+action('lookup',async()=>{show('receipt','');const r=await rpc('eth_getTransactionReceipt',$('hash').value.trim());show('receipt',r?JSON.stringify(r,null,2):'Pending or outside the recent receipt window.')})
+action('verify',async()=>{show('result','');const r=await rpc('msl_verify',$('contract').value.trim(),$('runtime').value.trim());show('result',(r.match?'Runtime matches':'Runtime mismatch')+' · '+r.runtimeHash+' · block '+r.height)})
+rpc('msl_network').then(n=>show('status','Verified block '+n.height+' · '+n.network)).catch(e=>show('status',e.message))
+</script></html>
