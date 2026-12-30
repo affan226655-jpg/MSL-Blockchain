@@ -1,6 +1,6 @@
 # Mythical System Labs · MSL Pay 36 sandbox
 
-[Core 41 • Dedicated nodes and failover](NODES41.md) · [Standalone Explorer](https://github.com/affan226655-jpg/MSL-Blockchain/tree/msl-explorer)
+[Core 41 • Dedicated nodes and failover](NODES41.md) · [Standalone Explorer](https://github.com/affan226655-jpg/MSL-Explorer)
 
 [MSL Scan • Signed archive and indexer](SCAN40.md)
 

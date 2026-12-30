@@ -106,5 +106,5 @@ Do not expose Comet RPC, the database, mirror files or metrics publicly.
 
 No live network, multi-country deployment, external security review or
 production failover is asserted. The public reader remains an in-memory
-projection. The [standalone Explorer branch](https://github.com/affan226655-jpg/MSL-Blockchain/tree/msl-explorer)
+projection. The [standalone Explorer repository](https://github.com/affan226655-jpg/MSL-Explorer)
 contains the serving application without the private ingestion stack.
