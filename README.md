@@ -1,5 +1,7 @@
 # Mythical System Labs · MSL Pay 36 sandbox
 
+[Operator upgrades 43, 44, 46 and 49 • Review, payment guard and encrypted recovery](OPS49.md)
+
 [Core 42 • PoES recovery and hybrid checkpoint checks](HYBRID42.md)
 
 [Core 41 • Dedicated nodes and failover](NODES41.md) · [Standalone Explorer](https://github.com/affan226655-jpg/MSL-Explorer)

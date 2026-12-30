@@ -438,6 +438,10 @@ func (a *App5) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.status39(w)
 		return
 	}
+	if r.Method == "GET" && r.URL.Path == "/v43/readiness" {
+		a.report43(w)
+		return
+	}
 	if r.Method == "GET" && r.URL.Path == "/v42/consensus" {
 		a.report42(w)
 		return

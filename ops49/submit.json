@@ -1,0 +1,12 @@
+{
+  "Network": "SET_VERIFIED_NETWORK",
+  "Pin": "SET_VERIFIED_PIN",
+  "Listen": "127.0.0.1:9703",
+  "Role": "submit",
+  "Origins": [
+    "https://submit-1.example.invalid",
+    "https://submit-2.example.invalid",
+    "https://submit-3.example.invalid"
+  ],
+  "GuardDir": "/var/lib/msl-guard46"
+}

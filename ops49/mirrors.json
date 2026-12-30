@@ -1,0 +1,8 @@
+{
+  "Network": "SET_VERIFIED_NETWORK",
+  "Pin": "SET_VERIFIED_PIN",
+  "MirrorA": "/srv/msl/export-a",
+  "MirrorB": "/srv/msl/export-b",
+  "HybridPin42": "SET_VERIFIED_OPERATOR_PIN",
+  "Approvals42": "/srv/msl/endorsements"
+}

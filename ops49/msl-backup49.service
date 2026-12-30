@@ -1,0 +1,18 @@
+[Unit]
+Description=MSL verified incremental observer backup
+After=local-fs.target
+[Service]
+Type=oneshot
+User=msl-backup
+StateDirectory=msl-vault49
+StateDirectoryMode=0700
+LoadCredential=mirror-key:/etc/msl49/mirror-key
+ExecStart=/opt/msl/msl backup49 /etc/msl49/mirrors.json /var/lib/msl-vault49 ${CREDENTIALS_DIRECTORY}/mirror-key
+ProtectSystem=strict
+ProtectHome=true
+PrivateNetwork=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+UMask=0077

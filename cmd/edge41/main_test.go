@@ -29,7 +29,7 @@ func TestRoles(t *testing.T) {
 		a, b := node(503), node(200)
 		defer a.Close()
 		defer b.Close()
-		p, e := setup(config{role, "127.0.0.1:9700", netID, pin, []string{a.URL, b.URL}})
+		p, e := setup(config{role, "127.0.0.1:9700", netID, pin, []string{a.URL, b.URL}, ""})
 		if e != nil {
 			t.Fatal(e)
 		}

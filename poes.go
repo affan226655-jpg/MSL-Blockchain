@@ -29,6 +29,7 @@ const (
 )
 
 type PoPolicy struct {
+	ReviewExtension43         bool         `json:",omitempty"`
 	Beacon42                  *Beacon42    `json:",omitempty"`
 	MaxKiB39                  int          `json:",omitempty"`
 	Reviewers                 *Reviewers38 `json:",omitempty"`
@@ -38,6 +39,7 @@ type PoPolicy struct {
 	CodeHash, Manifest        string
 }
 type PoProposal struct {
+	Appeal43 *Appeal43 `json:",omitempty"`
 	Sequence uint64
 	Epoch    int
 	At       int64
@@ -49,6 +51,9 @@ type PoProposal struct {
 }
 
 func (p PoProposal) message(net string) []byte {
+	if p.Appeal43 != nil {
+		return enc([]any{"MSL/43/appeal", poChain, net, p.Epoch, p.Sequence, p.Appeal43})
+	}
 	p.Votes = nil
 	return enc([]any{"MSL/PoES/3/policy", poChain, net, p})
 }
@@ -68,6 +73,7 @@ type PoOperator struct {
 	Banned                             bool
 }
 type PoCase struct {
+	ReviewHash43    string `json:",omitempty"`
 	Account         string
 	Offense, Review int64
 	Held, Penalty   uint64
@@ -102,6 +108,10 @@ func (p PoPolicy) valid() bool {
 	return (p.Beacon42 == nil || p.Beacon42.poly() != nil) && p.Reviewers.valid() && p.Floor > 0 && p.Floor <= crore8 && p.Exposure > 0 && p.Exposure <= cap8 && p.Enforcement <= 10000 && p.Value <= 10000 && p.Slash >= 5000 && p.Slash <= 10000 && validReview7(p.Manifest) && validReview7(p.CodeHash)
 }
 func (s Snapshot5) proposePo(p PoProposal) (Snapshot5, *ab.ValidatorUpdate, error) {
+	if p.Appeal43 != nil {
+		next, e := s.appeal43(p)
+		return next, nil, e
+	}
 	bad := func() (Snapshot5, *ab.ValidatorUpdate, error) { return s, nil, denied }
 	n := len(s.Members)
 	if !s.validCeiling39(p.Policy.MaxKiB39) || n < 4 || !p.Policy.valid() || p.Epoch != s.Version || p.At%poEpoch != 0 || p.At < s.Height+1+2*poEpoch || p.At > s.Height+4096 || len(p.Votes) < quor(n) || len(p.Votes) > n || len(p.Tiers) > n || s.Height < s.WaitUntil {

@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"msl.local/executor/internal/guard"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync/atomic"
@@ -21,6 +23,7 @@ import (
 type config struct {
 	Role, Listen, Network, Pin string
 	Origins                    []string
+	GuardDir                   string
 }
 type peer struct {
 	origin string
@@ -42,6 +45,9 @@ func setup(c config) (*pool, error) {
 	bad := fmt.Errorf("invalid gateway configuration")
 	host, _, err := net.SplitHostPort(c.Listen)
 	if err != nil || !local(host) || !digest.MatchString(c.Network) || !digest.MatchString(c.Pin) || len(c.Origins) < 2 || len(c.Origins) > 16 {
+		return nil, bad
+	}
+	if c.GuardDir != "" && (c.Role != "submit" || !filepath.IsAbs(c.GuardDir)) {
 		return nil, bad
 	}
 	switch c.Role {
@@ -86,7 +92,7 @@ func (p *pool) probe(b *peer) bool {
 	if p.Role == "scan" {
 		return x.Network == p.Network && x.Pin == p.Pin && (x.Status == "synced" || x.Status == "archive" || x.Status == "stale" || x.Status == "disputed")
 	}
-	return x.Active.NetworkID == p.Network && (p.Role != "proof" || x.Active.Pin == p.Pin)
+	return x.Active.NetworkID == p.Network && ((p.Role != "proof" && p.GuardDir == "") || x.Active.Pin == p.Pin)
 }
 func (p *pool) watch(b *peer) {
 	for {
@@ -116,11 +122,23 @@ func (p *pool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				n++
 			}
 		}
+		if p.Role == "submit" && p.GuardDir != "" {
+			open := 0
+			if p.permit46() {
+				open = 1
+			}
+			fmt.Fprintf(w, "msl_submit_guard_open %d\n", open)
+		}
 		fmt.Fprintf(w, "msl_ready_backends %d\nmsl_requests_total %d\nmsl_upstream_errors_total %d\n", n, p.requests.Load(), p.failed.Load())
 		return
 	}
 	if !p.allowed(r) {
 		http.NotFound(w, r)
+		return
+	}
+	if p.Role == "submit" && !p.permit46() {
+		w.Header().Set("Retry-After", "10")
+		http.Error(w, "Payments paused. Check network status.", 503)
 		return
 	}
 	p.requests.Add(1)
@@ -252,4 +270,21 @@ func main() {
 	}
 	s := http.Server{Addr: c.Listen, Handler: p, ReadTimeout: 8 * time.Second, WriteTimeout: 370 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192}
 	log.Fatal(s.ListenAndServe())
+}
+
+func (p *pool) permit46() bool {
+	if p.GuardDir == "" {
+		return true
+	}
+	if _, e := os.Lstat(filepath.Join(p.GuardDir, "PAUSE")); !os.IsNotExist(e) {
+		return false
+	}
+	f, e := os.Open(filepath.Join(p.GuardDir, "lease.json"))
+	if e != nil {
+		return false
+	}
+	defer f.Close()
+	data, e := io.ReadAll(io.LimitReader(f, 4097))
+	var l guard.Lease
+	return e == nil && len(data) <= 4096 && json.Unmarshal(data, &l) == nil && l.Current(p.Network, p.Pin)
 }

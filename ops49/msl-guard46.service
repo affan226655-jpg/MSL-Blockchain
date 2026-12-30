@@ -1,0 +1,22 @@
+[Unit]
+Description=MSL signed checkpoint submission guard
+After=local-fs.target
+StartLimitIntervalSec=300
+StartLimitBurst=6
+[Service]
+User=msl-guard
+StateDirectory=msl-guard46
+StateDirectoryMode=0755
+ExecStart=/opt/msl/msl guard46 /etc/msl49/mirrors.json /var/lib/msl-guard46
+Restart=on-failure
+RestartSec=10
+ProtectSystem=strict
+ProtectHome=true
+PrivateNetwork=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+UMask=0077
+[Install]
+WantedBy=multi-user.target

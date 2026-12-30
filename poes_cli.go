@@ -74,7 +74,7 @@ func poCLI(args []string) {
 		}
 		var q PoProposal
 		must(read(args[2], &q))
-		if !q.Policy.valid() {
+		if q.Appeal43 == nil && !q.Policy.valid() || q.Appeal43 != nil && (!validReview7(q.Appeal43.CaseID) || !validReview7(q.Appeal43.EvidenceHash) || q.Policy != (PoPolicy{}) || q.At != 0 || q.Tiers != nil || q.Owners != nil) {
 			panic("invalid policy")
 		}
 		fmt.Println(hex.EncodeToString(q.message(args[3])))
