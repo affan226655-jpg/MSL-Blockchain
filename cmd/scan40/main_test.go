@@ -3,7 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	sc "msl.local/executor/scan40"
+	sc "github.com/affan226655-jpg/MSL-Explorer/scan40"
 	"net/http"
 	"net/http/httptest"
 	"os"

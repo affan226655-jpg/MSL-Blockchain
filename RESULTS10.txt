@@ -1,9 +1,0 @@
-MSL 10.0 local sandbox. One machine. Rust execution only followed by signed network test and recovery.
-transfers=1000000 cross_shard=874462 batches=31371 splits=33 merges=31 seconds=4.803 core_transfers_per_second=208217 balance_and_nonce_checks=PASS
-transfers=10000000 cross_shard=8745182 batches=313690 splits=309 merges=307 seconds=53.214 core_transfers_per_second=187921 balance_and_nonce_checks=PASS
-PASS independent genesis, eight distinct validators
-PASS cross-group and wrong-network rejection
-{"nodes":10,"groups":2,"confirmed":64,"seconds":14.134940489,"verifiedPerSecond":4.527787014724658}
-PASS isolated outage, progress on group 1, restart and balance verification on group 0
-PASS parity, loss, corruption, repair, encrypted observer restore and root
-PASS host launcher, five loopback peers on new ports and observer progress

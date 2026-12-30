@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	sc "msl.local/executor/scan40"
+	sc "github.com/affan226655-jpg/MSL-Explorer/scan40"
 	"net"
 	"net/http"
 	"os"
