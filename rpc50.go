@@ -73,6 +73,17 @@ func serveVM50(args []string) error {
 func (g *gateway50) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Frame-Options", "DENY")
+	if r.Method == "GET" && r.URL.Path == "/assets" {
+		select {
+		case g.limit <- struct{}{}:
+			defer func() { <-g.limit }()
+		default:
+			w.WriteHeader(429)
+			return
+		}
+		g.asset58(w, r)
+		return
+	}
 	if r.Method == "GET" && r.URL.Path == "/" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(studio50)
@@ -120,6 +131,11 @@ func (g *gateway50) handle(s Snapshot5, q request50) (any, error) {
 	var a common.Address
 	var tag string
 	switch q.Method {
+	case "msl_tokens", "msl_createToken", "msl_scanToken", "msl_tokenAction", "msl_plan", "msl_planData", "msl_approveAction":
+		if !b.Native58 {
+			return nil, denied
+		}
+		return s.action58(q)
 	case "eth_chainId":
 		return hex(mslvm.ID(s.Network)), nil
 	case "net_version":
@@ -131,9 +147,9 @@ func (g *gateway50) handle(s Snapshot5, q request50) (any, error) {
 	case "eth_blockNumber":
 		return hex(b.Height), nil
 	case "eth_gasPrice", "eth_maxPriorityFeePerGas":
-		return hex(mslvm.Price), nil
+		return hex(b.Floor), nil
 	case "msl_network":
-		return map[string]any{"network": s.Network, "height": s.Height, "pay": mslvm.Pay, "chain": hex(mslvm.ID(s.Network))}, nil
+		return map[string]any{"network": s.Network, "height": s.Height, "pay": mslvm.Pay, "chain": hex(mslvm.ID(s.Network)), "native58": b.Native58, "gasCurrency": "MSL", "gasPrice": hex(b.Floor)}, nil
 	case "msl_order":
 		if !arg(0, &a) || !arg(1, &id) {
 			return nil, denied
@@ -196,8 +212,18 @@ func (g *gateway50) handle(s Snapshot5, q request50) (any, error) {
 			return info, nil
 		}
 		return nil, nil
-	case "eth_sendRawTransaction", "msl_sendSponsored":
+	case "eth_sendRawTransaction", "msl_sendSponsored", "msl_sendWithPlan":
 		var req mslvm.Request
+		if (q.Method == "eth_sendRawTransaction" && len(q.Params) != 1) || (q.Method != "eth_sendRawTransaction" && len(q.Params) != 2) {
+			return nil, denied
+		}
+		if q.Method == "msl_sendWithPlan" {
+			var owner common.Address
+			if !arg(1, &owner) {
+				return nil, denied
+			}
+			req.Plan = &owner
+		}
 		if !arg(0, &req.Raw) || q.Method == "msl_sendSponsored" && !arg(1, &req.SponsorSig) {
 			return nil, denied
 		}

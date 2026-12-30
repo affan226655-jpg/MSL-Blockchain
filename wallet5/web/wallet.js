@@ -223,6 +223,7 @@ function bind36(){
 }
 
 function page(id){
+ if($("result58"))$("result58").textContent=""
  if(['profile24','merchant24','wallet36','home','activity24','scan24'].includes(screen24))parent283=['profile24','wallet36','merchant24'].includes(screen24)?screen24:'home'
  stop24();screen24=id
  if(id==='merchant24')report36()
@@ -987,3 +988,23 @@ hook('search28',async()=>{
  const x=await scan40('search?q='+encodeURIComponent(q))
  $('details28').textContent=label40(x)+'\n'+Object.entries(x.data).filter(([,v])=>v!=='').map(([k,v])=>k+' · '+(['Balance','Amount','Fee'].includes(k)?format(v)+' MSL':v)).join('\n')
 })
+
+// Explicit, read-only query. No seed, signing material or native account is sent.
+if($('watch58')){
+ const clear58=()=>{$('result58').textContent=''}
+ for(const id of ['studio58','owner58','asset58','item58'])$(id).oninput=clear58
+ hook('watch58',async()=>{
+  clear58()
+  const host=new URL(value('studio58')),contract=value('asset58').trim(),owner=value('owner58').trim(),id=value('item58').trim(),net=localStorage.network
+  if(!net||host.username||host.password||host.protocol!=='https:'&&!(host.protocol==='http:'&&['127.0.0.1','localhost'].includes(host.hostname)))throw Error('Check the trusted Studio URL and wallet network.')
+  if(!/^0x[0-9a-f]{40}$/i.test(owner)||!/^0x[0-9a-f]{40}$/i.test(contract)||!/^\d{1,78}$/.test(id))throw Error('Check EVM addresses and asset ID.')
+  const res=await fetch(host.origin+'/assets?'+new URLSearchParams({contract,owner,id}),{credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000)})
+  if(!res.ok)throw Error('Token unavailable on this network.')
+  const x=await res.json()
+  if(net!==x.network||net!==localStorage.network||contract!==value('asset58').trim()||owner!==value('owner58').trim()||id!==value('item58').trim()||host.href!==new URL(value('studio58')).href||x.gas!=='MSL')throw Error('Network or request changed.')
+  const d=x.token.Decimals
+  if(!Number.isInteger(d)||d<0||d>18||!/^\d{1,78}$/.test(x.balance))throw Error('Invalid balance.')
+  const raw=x.balance.padStart(d+1,'0'),amount=d?raw.slice(0,-d)+'.'+raw.slice(-d):raw
+  $('result58').textContent=[amount+' '+x.token.Symbol,x.token.Name+' · '+x.token.Standard,'Block '+x.height,contract,...x.warnings].join('\n')
+ })
+}

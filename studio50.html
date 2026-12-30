@@ -3,17 +3,52 @@
 <title>MSLVM Studio · Sandbox</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#08111e;color:#f2f6ff;font:16px/1.5 system-ui}main{max-width:980px;margin:auto;padding:26px 18px}header,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}strong{font-size:21px;letter-spacing:-.7px}small{color:#68eed5;letter-spacing:2px;font-size:11px}h1{font-size:clamp(27px,4vw,40px);letter-spacing:-1.2px;margin:30px 0 5px}h2{font-size:20px;margin:0 0 14px}p,label{font-size:14px;color:#b5c6da}section{padding:22px;background:#101f33;border:1px solid #233954;border-radius:22px;min-width:0}article{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;margin:22px 0}button,select,input,textarea{background:#091626;color:inherit;font:inherit;border:1px solid #39516e;padding:12px;border-radius:12px;min-height:48px;width:100%;margin:5px 0 13px}button{cursor:pointer;background:#2257ef;border:none;font-weight:650}header button{width:auto;margin:0;background:#17354a;color:#6ff3d8}button:disabled{opacity:.45;cursor:default}textarea{resize:vertical}pre,output{display:block;font:14px/1.65 ui-monospace,monospace;color:#cdf1ff;overflow-wrap:anywhere;white-space:pre-wrap;max-height:390px;overflow:auto}#status{color:#ffd08e;overflow-wrap:anywhere}#sign{background:#62eed0;color:#062029}summary{cursor:pointer;font-weight:600;padding:12px 0}button:hover:enabled{filter:brightness(1.12)}@media(max-width:700px){article{grid-template-columns:1fr}section{padding:16px}}
+input[type=checkbox]{min-height:0;width:auto;margin-right:8px;accent-color:#56edcd}#creator label,#actions label,#plans label{display:block}#creator input[type=file]{font-size:13px}select{max-width:100%}.gasnote{background:#102e35;padding:10px 14px;border-radius:12px;color:#73f2d6}
 </style>
 <main><header><strong>MSLVM Studio</strong><small>SANDBOX ONLY</small><button id="connect">Connect wallet</button></header>
 <h1>Build a transaction</h1><p>Test MSL only. Check the network and terms before signing. No real funds.</p>
 <p id="status" role="status">Checking network…</p><output id="account"></output>
 <article><section><h2>01 &nbsp; Terms</h2><form id="terms">
-<label>Template<select id="mode"><option value="1">Direct payment</option><option value="2">Lock in escrow</option><option value="3">Release escrow</option><option value="4">Refund expired escrow</option><option value="5">Deploy sample ERC-20</option><option value="6">Deploy creation bytecode</option></select></label>
+<label>Template<select id="mode"><option value="1">Direct payment</option><option value="2">Lock in escrow</option><option value="3">Release escrow</option><option value="4">Refund expired escrow</option><option value="5">Deploy sample ERC-20</option><option value="6">Deploy creation bytecode</option><option value="7">Create a token or collection</option><option value="8">Manage or send tokens</option><option value="9">Sponsor gas for 30 days</option></select></label>
+<div class="gasnote">Gas currency · Native MSL only</div>
+<div id="creator" hidden>
+<label>Token profile<select id="kind"><option value="1">MSL-20 · Fungible</option><option value="2">MSL-30 · Rewards</option><option value="3">MSL-40 · Payments</option><option value="4">MSL-50 · Issuer test token</option><option value="5">MSL-721 · Collectible</option><option value="6">MSL-1155 · Multi-asset</option></select></label>
+<label>Name<input id="tName" maxlength="48" placeholder="Example Rewards"></label><label>Symbol<input id="ticker" maxlength="12" placeholder="EXR"></label>
+<label>Decimals<input id="precision" value="8" inputmode="numeric"></label>
+<label>Initial supply<input id="initial" value="1000" inputmode="decimal"></label>
+<label><input type="checkbox" id="mintable">Allow minting up to a lifetime cap</label>
+<label>Lifetime cap · if mintable<input id="cap" value="10000" inputmode="decimal"></label>
+<label><input type="checkbox" id="burnable">Holders can burn</label>
+<label><input type="checkbox" id="freeze">Allow account freezes</label>
+<label><input type="checkbox" id="pausable">Allow emergency pause</label>
+<label>Optional transfer charge in tokens · 0 to 500 basis points<input id="royalty" value="0" inputmode="numeric"></label>
+<label>Second approver · leave empty for single owner<input id="reviewer" placeholder="0x…"></label>
+<label>Metadata URI · optional<input id="meta" placeholder="ipfs://…" maxlength="160"></label>
+<label>Logo · PNG or JPEG up to 256 KiB<input type="file" id="logo" accept="image/png,image/jpeg"></label>
+<p>Only the logo fingerprint is stored. Host the image separately. Creation costs 10 MSL or 1 MSL for MSL-721, plus native gas.</p></div>
+<div id="actions" hidden>
+<label>Contract address<input id="asset" placeholder="0x…"></label>
+<button type="button" id="scan">Check token permissions</button><pre id="report"></pre>
+<label>Action<select id="op"><option>send</option><option>mint</option><option>burn</option><option>freeze</option><option>unfreeze</option><option>pause</option><option>resume</option></select></label>
+<label>Recipient or affected account<input id="recipient" placeholder="0x…"></label>
+<label>Units · whole or decimal<input id="qty" value="1" inputmode="decimal"></label>
+<label>Asset ID · NFTs and multi-assets<input id="assetID" value="1" inputmode="numeric"></label>
+<label><input type="checkbox" id="permit">Sign as the second approver</label>
+<p>For protected admin actions the reviewer approves these exact terms first. Then the owner submits them.</p></div>
+<div id="plans" hidden>
+<label>Beneficiary<input id="beneficiary" placeholder="0x…"></label>
+<label>30-day MSL budget · up to 1<input id="budget" value="0.1"></label>
+<label>Maximum MSL per transaction<input id="perTx" value="0.003"></label>
+<label>Transaction count<input id="count" value="30" inputmode="numeric"></label>
+<label><input type="checkbox" id="revoke">Revoke this plan</label>
+<p>Replaces any previous allowance for this beneficiary. Only gas is covered. Failed executions also use the allowance. No auto-renewal.</p></div>
 <div id="fields"><label>Merchant Ethereum address<input id="merchant" placeholder="0x…" autocomplete="off"></label>
 <label>Order ID · 32 bytes<input id="order" placeholder="0x…" autocomplete="off"></label>
 <label id="valueLabel">Amount in test MSL<input id="amount" inputmode="decimal" placeholder="0.00"></label>
 <label id="expiryLabel" hidden>Expiry block<input id="expiry" inputmode="numeric"></label></div>
 <label id="codeLabel" hidden>Creation bytecode<textarea rows="4" id="code" placeholder="0x…"></textarea></label>
+<label>Gas price · gwei in MSL, blank for network rate<input id="customGas" placeholder="Automatic" inputmode="decimal"></label>
+<label>Max gas fee · MSL, optional<input id="maxFee" placeholder="No custom cap" inputmode="decimal"></label>
 <button id="preview" type="button">Simulate and review</button></form>
 <p>Only the original payer can release before expiry or claim a refund from the expiry block onward.</p></section>
 <section><h2>02 &nbsp; Review</h2><pre id="review">Simulate to see the amount, maximum fee and signing details.</pre>
@@ -59,11 +94,43 @@ action('connect',async()=>{
  show('deposit',await rpc('msl_deposit',from));show('status','Sandbox · '+network.network)
 })
 $('terms').oninput=invalidate
-$('mode').onchange=()=>{invalidate();const m=+$('mode').value;$('fields').hidden=m>4;$('valueLabel').hidden=m>2;$('expiryLabel').hidden=m===1;$('codeLabel').hidden=m!==6}
+$('mode').onchange=()=>{invalidate();const m=+$('mode').value;$('fields').hidden=m>4;$('valueLabel').hidden=m>2;$('expiryLabel').hidden=m===1;$('codeLabel').hidden=m!==6;$('creator').hidden=m!==7;$('actions').hidden=m!==8;$('plans').hidden=m!==9}
+$('kind').onchange=()=>{invalidate();const k=+$('kind').value;if(k>=5){$('precision').value='0';$('royalty').value='0'}if(k===5)$('initial').value='1'}
+const read=id=>$(id).value.trim(),zero='0x'+'0'.repeat(40)
+function units(input,d){
+ if(!Number.isInteger(d)||d<0||d>18||!/^\d{1,40}(\.\d{1,18})?$/.test(input))throw Error('Enter a valid decimal amount.')
+ const [w,f='']=input.split('.');if(f.length>d)throw Error('Too many decimal places.')
+ return BigInt(w+f.padEnd(d,'0'))
+}
+action('scan',async()=>{show('report','');show('report',JSON.stringify(await rpc('msl_scanToken',read('asset')),null,2))})
+
 action('preview',async()=>{
  invalidate();const rev=revision,n=await ready(),m=+$('mode').value,tx={from},details=[$('mode').selectedOptions[0].text,'Network '+n.network,'From '+from]
  let value=0n
- if(m<5){
+ if(m>=7&&!n.native58)throw Error('The native gas upgrade is inactive.')
+ if(m===7){
+ const d=Number(read('precision')),initial=units(read('initial'),d).toString()
+ const flags=['mintable','burnable','freeze','pausable'].reduce((a,id,i)=>a+($(id).checked?1<<i:0),0)
+ const t={Name:read('tName'),Symbol:read('ticker').toUpperCase(),Kind:+read('kind'),Decimals:d,Flags:flags,Initial:initial,Cap:flags&1?units(read('cap'),d).toString():initial,FeeBps:Number(read('royalty')),Reviewer:read('reviewer')||zero,Uri:read('meta')}
+ const f=$('logo').files[0];if(f){if(!['image/png','image/jpeg'].includes(f.type)||f.size>262144)throw Error('Use a small PNG or JPEG.');t.Logo='0x'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer())),v=>v.toString(16).padStart(2,'0')).join('')}
+ const r=await rpc('msl_createToken',t)
+ tx.data=r.data;value=BigInt(r.value)
+ details.push($('kind').selectedOptions[0].text,t.Name+' ('+t.Symbol+')','Decimals '+d,'Initial '+read('initial'),'Cap '+(flags&1?read('cap'):read('initial')),'Burn '+(flags&2?'enabled':'disabled'),'Reviewer '+(t.Reviewer===zero?'none':t.Reviewer),'Logo '+(t.Logo||'none'),'Metadata '+(t.Uri||'none'),...r.warnings)
+ }else if(m===8){
+ const asset=read('asset'),x=await rpc('msl_scanToken',asset)
+ if(!x.registered)throw Error('Unknown template. Use the permissions check before proceeding.')
+ const op=read('op'),permit=$('permit').checked,recipient=['send','mint','freeze','unfreeze'].includes(op)?read('recipient'):zero
+ const amount=['send','mint','burn'].includes(op)?units(read('qty'),x.terms.Decimals):0n
+ const id=x.terms.Kind>=5?BigInt(read('assetID')):0n
+ if(x.terms.Kind===5&&['mint','send','burn'].includes(op)&&amount!==1n)throw Error('Use one NFT per transaction.')
+ tx.to=asset;tx.data=await rpc(permit?'msl_approveAction':'msl_tokenAction',{Op:op,Contract:asset,To:recipient,From:from,Amount:String(amount),ID:String(id)})
+ details.push((permit?'Approve ':'')+op+' '+x.terms.Symbol,asset,'Target '+recipient,'Amount in base units '+amount,'Asset ID '+id,...x.warnings)
+ }else if(m===9){
+ const off=$('revoke').checked,user=read('beneficiary'),budget=off?0n:units(read('budget'),18),limit=off?0n:units(read('perTx'),18),count=off?0:Number(read('count'))
+ const plan=await rpc('msl_planData',{Owner:from,User:user,Budget:hex(budget),Limit:hex(limit),Count:count})
+ tx.to=plan.to;tx.data=plan.data
+ details.push(off?'Revoke gas allowance':'Replace 30-day allowance',user,'Budget '+fmt(budget)+' MSL','Per transaction '+fmt(limit)+' MSL','Count '+count)
+ }else if(m<5){
  const to=$('merchant').value.trim(),id=$('order').value.trim(),end=m===1?0n:BigInt($('expiry').value)
  if(!/^0x[0-9a-f]{40}$/i.test(to)||!/^0x[0-9a-f]{64}$/i.test(id)||end<0n||end>=2n**64n)throw Error('Check merchant, order ID and expiry.')
  if(m<3){
@@ -78,8 +145,12 @@ action('preview',async()=>{
  if(!/^0x([a-fA-F0-9]{2})+$/.test(tx.data))throw Error('Enter valid creation bytecode.')
  details.push('Creation bytes '+(tx.data.length-2)/2,'Check the full bytecode in your wallet.')
  }
- tx.value=hex(value);tx.gasPrice=await rpc('eth_gasPrice');tx.gas=await rpc('eth_estimateGas',tx)
+ tx.value=hex(value);const minimum=BigInt(await rpc('eth_gasPrice'))
+ tx.gasPrice=read('customGas')?hex(units(read('customGas'),9)):hex(minimum)
+ if(BigInt(tx.gasPrice)<minimum)throw Error('Gas price below network minimum.')
+ tx.gas=await rpc('eth_estimateGas',tx)
  const fee=BigInt(tx.gas)*BigInt(tx.gasPrice)
+ if(read('maxFee')&&fee>units(read('maxFee'),18))throw Error('Gas exceeds your MSL fee cap.')
  if(BigInt(await rpc('eth_getBalance',from,'latest'))<fee+value)throw Error('Insufficient test MSL for value and gas.')
  if(rev!==revision)return
  details.push('Value '+fmt(value)+' MSL','Maximum fee '+fmt(fee)+' MSL','Verified block '+n.height)

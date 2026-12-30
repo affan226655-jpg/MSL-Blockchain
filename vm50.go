@@ -7,7 +7,14 @@ import (
 
 func (s Snapshot5) vmActive() bool { return s.Capacity != nil && s.poLive() && s.PoES.Policy.VM50 }
 func (s Snapshot5) vmBlock(h int64) mslvm.Block {
-	return mslvm.Block{Network: s.Network, Height: uint64(h), Time: uint64(s.Reg.Now)}
+	b := mslvm.Block{Network: s.Network, Height: uint64(h), Time: uint64(s.Reg.Now), Floor: mslvm.Price}
+	if s.vmActive() && s.PoES.Policy.Native58 {
+		b.Native58 = true
+		if s.PoES.Policy.Dynamic58 {
+			b.Floor += uint64(min(10000, max(0, s.Capacity.LastUtilizationBPS))) * mslvm.Price / 5000
+		}
+	}
+	return b
 }
 func (s Snapshot5) vmState() mslvm.State {
 	if s.VM != nil {

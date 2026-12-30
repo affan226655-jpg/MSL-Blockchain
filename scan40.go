@@ -59,6 +59,9 @@ func build40(r Record111, c config12, old *sc.Snapshot, archive bool, next func(
 	s := r.State
 	x := &sc.Snapshot{Network: c.Network, Pin: c.Pin, Root: root11(s), Archive: archive}
 	if s.VM != nil {
+		for _, t := range s.VM.List() {
+			x.Registry = append(x.Registry, sc.Asset{Contract: t.Address.Hex(), Standard: t.Standard, Name: t.Name, Symbol: t.Symbol, Owner: t.Owner.Hex(), Reviewer: t.Reviewer.Hex(), Logo: t.Logo.Hex(), Initial: t.Initial, Cap: t.Cap, Warnings: strings.Join(t.Warnings, " "), Height: t.Height, Decimals: t.Decimals, Flags: t.Flags, FeeBps: t.FeeBps})
+		}
 		x.Runtimes = map[string]string{}
 		for a, c := range s.VM.Accounts {
 			if len(c.Code) > 0 {

@@ -91,3 +91,5 @@ Use the same dedicated data directory outside the source tree. Stop all processe
 Create the anchor before a compatible binary change using a known-good installation. During the first 11.0 to 11.1 cutover, compare all original storage9 heights and roots with the inspected state as well. Once blocks advance the old manifest becomes stale. After stopping, audit the current state before recording the new anchor. A mismatch requires review. Never overwrite a trusted manifest to bypass a mismatch. The wrapper checks each home and compares ledger, genesis, config, signer and vote-lock fingerprints before starting. It cannot detect a complete rollback of both data and its reference. This launcher is specific to the eight local file signers and one observer. Keep the same ports. For a disposable new development chain only, see README11.md.
 
 Keep changes on main compatible with the existing network. Any consensus or storage change requires an explicit migration and activation plan.
+
+[Native MSL gas, sponsor plans and token Studio](TOKENS58.md)

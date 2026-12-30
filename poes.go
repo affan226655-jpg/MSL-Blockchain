@@ -29,6 +29,8 @@ const (
 )
 
 type PoPolicy struct {
+	Native58                  bool         `json:",omitempty"`
+	Dynamic58                 bool         `json:",omitempty"`
 	VM50                      bool         `json:",omitempty"`
 	ReviewExtension43         bool         `json:",omitempty"`
 	Beacon42                  *Beacon42    `json:",omitempty"`
@@ -106,6 +108,9 @@ func (p *PoState) copy() *PoState {
 }
 func (s Snapshot5) poLive() bool { return s.PoES != nil && s.PoES.Since > 0 }
 func (p PoPolicy) valid() bool {
+	if p.Native58 && !p.VM50 || p.Dynamic58 && !p.Native58 {
+		return false
+	}
 	return (p.Beacon42 == nil || p.Beacon42.poly() != nil) && p.Reviewers.valid() && p.Floor > 0 && p.Floor <= crore8 && p.Exposure > 0 && p.Exposure <= cap8 && p.Enforcement <= 10000 && p.Value <= 10000 && p.Slash >= 5000 && p.Slash <= 10000 && validReview7(p.Manifest) && validReview7(p.CodeHash)
 }
 func (s Snapshot5) proposePo(p PoProposal) (Snapshot5, *ab.ValidatorUpdate, error) {

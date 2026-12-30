@@ -51,15 +51,20 @@ type Receipt struct {
 	Raw                                       hexutil.Bytes
 }
 type State struct {
+	Tokens   map[Address]Token `json:",omitempty"`
+	Plans    map[Hash]Plan     `json:",omitempty"`
 	Accounts map[Address]Account
 	Backing  uint64
 	Receipts []Receipt
 }
 type Request struct {
+	Plan       *Address `json:",omitempty"`
 	Raw        hexutil.Bytes
 	SponsorSig hexutil.Bytes `json:",omitempty"`
 }
 type Block struct {
+	Native58     bool
+	Floor        uint64
 	Network      string
 	Height, Time uint64
 }
@@ -163,16 +168,27 @@ func (s State) Execute(b Block, q Request) (State, Receipt, error) {
 			r.Index++
 		}
 	}
-	next, res, e := s.run(b, m, &r)
+	authorized, e := s.authorize(b, q, m, &r)
+	if e != nil {
+		return s, Receipt{}, e
+	}
+	next, res, e := authorized.run(b, m, &r)
 	if e != nil {
 		return s, Receipt{}, e
 	}
 	r.GasUsed = res.UsedGas
+	if res.Failed() {
+		next.Plans = s.Plans
+	}
+	next.chargePlan(q, r)
 	if !res.Failed() {
 		r.Status = 1
 		if m.To == nil {
 			a := crypto.CreateAddress(m.From, m.Nonce)
 			r.Contract = &a
+			if b.Native58 {
+				next.register(r, t.Data())
+			}
 		}
 	}
 	next.Receipts = append(append([]Receipt{}, s.Receipts...), r)
