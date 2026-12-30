@@ -1,7 +1,7 @@
 ROCKS_LIB ?= /usr/lib/x86_64-linux-gnu
 .PHONY: all test clean
 all: msl
-libengine.a: engine.rs scan40.rs storage9.rs poes.rs capacity39.rs
+libengine.a: engine.rs monitor42.rs scan40.rs storage9.rs poes.rs capacity39.rs
 	rustc -L native=$(ROCKS_LIB) --edition=2021 --crate-type staticlib -C panic=abort -O -o $@ $<
 msl: ops40/schema.sql $(wildcard scan40/*.go *.go light6/*.go) networks/msl-mainnet.json go.mod libengine.a wallet.html command.html archive13.html security14.html ops12/observer.json validators.html economy.html
 	CGO_ENABLED=1 go build -buildvcs=false -trimpath -o $@ .

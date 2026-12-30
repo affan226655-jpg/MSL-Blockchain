@@ -29,6 +29,7 @@ const (
 )
 
 type PoPolicy struct {
+	Beacon42                  *Beacon42    `json:",omitempty"`
 	MaxKiB39                  int          `json:",omitempty"`
 	Reviewers                 *Reviewers38 `json:",omitempty"`
 	Floor                     uint64
@@ -73,12 +74,13 @@ type PoCase struct {
 	Final           bool
 }
 type PoState struct {
-	Since     int64
-	Sequence  uint64
-	Policy    PoPolicy
-	Pending   *PoProposal
-	Operators map[string]*PoOperator
-	Cases     map[string]PoCase
+	Recovery42 *Change5 `json:",omitempty"`
+	Since      int64
+	Sequence   uint64
+	Policy     PoPolicy
+	Pending    *PoProposal
+	Operators  map[string]*PoOperator
+	Cases      map[string]PoCase
 }
 
 func (p *PoState) copy() *PoState {
@@ -97,7 +99,7 @@ func (p *PoState) copy() *PoState {
 }
 func (s Snapshot5) poLive() bool { return s.PoES != nil && s.PoES.Since > 0 }
 func (p PoPolicy) valid() bool {
-	return p.Reviewers.valid() && p.Floor > 0 && p.Floor <= crore8 && p.Exposure > 0 && p.Exposure <= cap8 && p.Enforcement <= 10000 && p.Value <= 10000 && p.Slash >= 5000 && p.Slash <= 10000 && validReview7(p.Manifest) && validReview7(p.CodeHash)
+	return (p.Beacon42 == nil || p.Beacon42.poly() != nil) && p.Reviewers.valid() && p.Floor > 0 && p.Floor <= crore8 && p.Exposure > 0 && p.Exposure <= cap8 && p.Enforcement <= 10000 && p.Value <= 10000 && p.Slash >= 5000 && p.Slash <= 10000 && validReview7(p.Manifest) && validReview7(p.CodeHash)
 }
 func (s Snapshot5) proposePo(p PoProposal) (Snapshot5, *ab.ValidatorUpdate, error) {
 	bad := func() (Snapshot5, *ab.ValidatorUpdate, error) { return s, nil, denied }
@@ -112,7 +114,7 @@ func (s Snapshot5) proposePo(p PoProposal) (Snapshot5, *ab.ValidatorUpdate, erro
 	if old.Policy.Reviewers != nil && p.Policy.Reviewers == nil {
 		return bad()
 	}
-	if old.Pending != nil || p.Sequence != old.Sequence+1 || len(p.Owners) != n {
+	if old.Recovery42 != nil || old.Pending != nil || p.Sequence != old.Sequence+1 || len(p.Owners) != n {
 		return bad()
 	}
 	allowed := map[string]Founder{}

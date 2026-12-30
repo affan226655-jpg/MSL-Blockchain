@@ -24,6 +24,7 @@ import (
 
 type Ballot5 struct{ Key, Signature []byte }
 type Change5 struct {
+	Recovery42   *Recovery42  `json:",omitempty"`
 	Admission    *Admission38 `json:",omitempty"`
 	Review, Swap string
 	Epoch        int
@@ -171,7 +172,22 @@ func (s Snapshot5) applyBody11(m Item5, h int64) (Snapshot5, *ab.ValidatorUpdate
 		s.History = append(history, Payment5{Height: h, ID: hash(t), From: t.From, To: t.To, Amount: t.Value, Fee: t.Fee})
 		return s, nil, nil
 	}
-	c := *m.Change
+	if m.Change == nil {
+		return s, nil, denied
+	}
+	return s.change42(*m.Change, h, false)
+}
+func (s Snapshot5) change42(c Change5, h int64, execute bool) (Snapshot5, *ab.ValidatorUpdate, error) {
+	if execute && c.Recovery42 == nil {
+		return s, nil, denied
+	}
+	if c.Recovery42 != nil {
+		if !s.authorize42(c, h, execute) {
+			return s, nil, denied
+		}
+	} else if s.enabled42() && c.Swap != "" {
+		return s, nil, denied
+	}
 	if h < s.WaitUntil || c.Epoch != s.Version || !c.Member.valid() || len(c.Votes) > len(s.Members) {
 		return s, nil, denied
 	}
@@ -186,7 +202,7 @@ func (s Snapshot5) applyBody11(m Item5, h int64) (Snapshot5, *ab.ValidatorUpdate
 	power := int64(0)
 	id := hash(c.Member)
 	if c.Swap != "" {
-		if c.Add || c.Review != "" || len(list) == len(s.Members) || s.best7() != c.Swap || !s.replace7(s.Reg.Stats[c.Member.Account]) {
+		if c.Add || c.Review != "" || len(list) == len(s.Members) || s.best7() != c.Swap || (execute || c.Recovery42 == nil) && !s.replace7(s.Reg.Stats[c.Member.Account]) {
 			return s, nil, denied
 		}
 		list = append(list, s.Reg.Queue[c.Swap].Member)
@@ -214,6 +230,18 @@ func (s Snapshot5) applyBody11(m Item5, h int64) (Snapshot5, *ab.ValidatorUpdate
 	}
 	if len(c.Votes) < quor(len(s.Members)) {
 		return s, nil, denied
+	}
+	if c.Recovery42 != nil && !execute {
+		if !s.admit38(c, h) || !s.admit38(c, c.Recovery42.At) {
+			return s, nil, denied
+		}
+		if _, ok := s.membershipPo(c, c.Recovery42.At); !ok {
+			return s, nil, denied
+		}
+		s.PoES = s.PoES.copy()
+		s.PoES.Recovery42 = &c
+		s.event7(fmt.Sprintf("Recovery authorized for %d", c.Recovery42.At))
+		return s, nil, nil
 	}
 	if !s.admit38(c, h) {
 		return s, nil, denied
@@ -363,6 +391,7 @@ func (a *App5) FinalizeBlock(_ context.Context, r *ab.RequestFinalizeBlock) (*ab
 	s.close211(r.Height, a.records211)
 	s.pay8(a.state, r)
 	s.closePo()
+	out.ValidatorUpdates = append(out.ValidatorUpdates, s.finish42(r.Height)...)
 	s.advance11(a.state, r.Height)
 	if e := s.finish39(budget); e != nil {
 		return nil, e
@@ -407,6 +436,10 @@ func (a *App5) Commit(context.Context, *ab.RequestCommit) (*ab.ResponseCommit, e
 func (a *App5) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" && r.URL.Path == "/v39/capacity" {
 		a.status39(w)
+		return
+	}
+	if r.Method == "GET" && r.URL.Path == "/v42/consensus" {
+		a.report42(w)
 		return
 	}
 	if r.Method == "GET" && r.URL.Path == "/v38/monitor" {

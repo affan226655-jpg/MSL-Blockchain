@@ -158,6 +158,9 @@ func (s Snapshot5) inspect39(raw []byte, h int64) (entry39, bool) {
 			t.priority = 1
 		case m.Change != nil:
 			c.work += 8 * len(m.Change.Votes)
+			if m.Change.Recovery42 != nil {
+				c.work += 96
+			}
 			if m.Change.Admission != nil {
 				c.work += len(m.Change.Admission.Votes)
 			}

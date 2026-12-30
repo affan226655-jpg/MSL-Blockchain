@@ -248,6 +248,8 @@ func main() {
 		storageCLI39(os.Args)
 	case "shadow-key38", "shadow-invite38", "shadow-open38":
 		inviteCLI38(os.Args)
+	case "operator-pin42", "committee42", "draw-message42", "draw-combine42", "recovery-message42":
+		cli42(os.Args)
 	case "shadow38":
 		shadowCLI38(os.Args)
 	case "admission-message":

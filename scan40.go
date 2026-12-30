@@ -189,7 +189,7 @@ func archiveScan40(dir string) (*sc.Snapshot, error) {
 	return x, nil
 }
 
-type watcher40 struct{ Network, Pin, MirrorA, MirrorB, RPC string }
+type watcher40 struct{ Network, Pin, MirrorA, MirrorB, RPC, HybridPin42, Approvals42 string }
 
 func (w watcher40) poll(old *sc.Snapshot) (out *sc.Snapshot, err error) {
 	defer func() {
@@ -227,6 +227,9 @@ func (w watcher40) poll(old *sc.Snapshot) (out *sc.Snapshot, err error) {
 	}
 	if lh != rh || root11(left.State) != root11(right.State) {
 		return nil, dispute40
+	}
+	if err := w.hybrid42(left.State); err != nil {
+		return nil, err
 	}
 	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return denied }}
 	return build40(left, c, old, false, func(h int64) ([]byte, error) {
@@ -316,4 +319,34 @@ func scanCLI40(args []string) {
 		}
 		time.Sleep(delay)
 	}
+}
+
+// Pin operator identities independently of the validator-set hash. After
+// opt-in the local pins also require approvals if a later record drops PoES.
+func operatorPin42(s Snapshot5) string {
+	keys := []string{}
+	for _, m := range s.Members {
+		keys = append(keys, hash([]any{m.Validator, m.Admin, m.PQ}))
+	}
+	sort.Strings(keys)
+	return hash([]any{"MSL/42/operators", s.Network, keys})
+}
+func (w watcher40) hybrid42(s Snapshot5) error {
+	if w.HybridPin42 == "" && w.Approvals42 == "" && !s.enabled42() {
+		return nil
+	}
+	if w.HybridPin42 != operatorPin42(s) || w.Approvals42 == "" {
+		return denied
+	}
+	f, e := os.Open(filepath.Join(w.Approvals42, root11(s)+".json"))
+	if e != nil {
+		return e
+	}
+	defer f.Close()
+	data, e := io.ReadAll(io.LimitReader(f, (512<<10)+1))
+	var votes []Ballot5
+	if e != nil || len(data) > 512<<10 || json.Unmarshal(data, &votes) != nil || !approved12(s, votes) {
+		return denied
+	}
+	return nil
 }

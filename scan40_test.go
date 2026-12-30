@@ -78,7 +78,7 @@ func TestMirrors40(t *testing.T) {
 		fmt.Fprintf(w, `{"result":{"block":%s}}`, blocks[h-1])
 	}))
 	defer rpc.Close()
-	w := watcher40{c.Network, c.Pin, t.TempDir(), t.TempDir(), rpc.URL}
+	w := watcher40{Network: c.Network, Pin: c.Pin, MirrorA: t.TempDir(), MirrorB: t.TempDir(), RPC: rpc.URL}
 	push := func(dir string, n int) {
 		var r Record111
 		if read(fmt.Sprintf("evidence/block%d.json", n), &r) != nil || publish12(dir, c, r) != nil {
