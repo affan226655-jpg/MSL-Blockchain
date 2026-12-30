@@ -1,0 +1,19 @@
+[Unit]
+Description=MSL private index writer %i
+After=network-online.target
+[Service]
+User=msl-index-%i
+EnvironmentFile=/etc/msl41/index-%i.env
+ExecStart=/opt/msl/msl scan-watch40 /etc/msl41/index-%i.json /srv/msl/index-%i
+ReadWritePaths=/srv/msl/index-%i
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+UMask=0077
+Restart=on-failure
+RestartSec=30
+[Install]
+WantedBy=multi-user.target

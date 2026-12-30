@@ -1,0 +1,6 @@
+{
+  "Network": "891403c3ba9438ab0b930019b60e2cc6fe152c1a2bba8d6839348611801d2ad5",
+  "Pin": "d647a1dc1bfada262ea54faba80644360cb99138c68ec06fc7d57f3293b579f4",
+  "Listen": "127.0.0.1:9502",
+  "Mirror": "/srv/msl/mirror-2"
+}

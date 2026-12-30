@@ -1,0 +1,13 @@
+[Unit]
+Description=MSL public projection backup and restore check
+After=network-online.target
+[Service]
+Type=oneshot
+User=msl-backup
+EnvironmentFile=/etc/msl41/backup.env
+ExecStart=/bin/bash /opt/msl/ops41/backup.sh /srv/msl/public-view
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+Environment=RESTIC_CACHE_DIR=/tmp/restic

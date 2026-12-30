@@ -1,0 +1,21 @@
+[Unit]
+Description=MSL wallet proof replica %i
+After=network.target
+[Service]
+User=msl-proof-%i
+ExecStart=/usr/local/bin/proof41 /etc/msl41/proof-%i.json
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectHome=true
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+SystemCallFilter=~connect
+SystemCallErrorNumber=EPERM
+[Install]
+WantedBy=multi-user.target

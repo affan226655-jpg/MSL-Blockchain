@@ -1,0 +1,17 @@
+[Unit]
+Description=MSL isolated gateway %i
+After=network-online.target
+[Service]
+DynamicUser=yes
+ExecStart=/usr/local/bin/edge41 /etc/msl41/%i.json
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectHome=true
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+[Install]
+WantedBy=multi-user.target

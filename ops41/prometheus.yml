@@ -1,0 +1,12 @@
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: msl-read
+    static_configs:
+      - targets: ['127.0.0.1:9701']
+  - job_name: msl-proof
+    static_configs:
+      - targets: ['127.0.0.1:9702']
+  - job_name: msl-submit
+    static_configs:
+      - targets: ['127.0.0.1:9703']
