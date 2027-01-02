@@ -154,13 +154,21 @@ func main() {
 	anchor := flag.String("anchor", "", "independently reviewed anchor JSON, not supplied by proof endpoint")
 	evidence := flag.String("evidence", "", "continuous signed proof evidence JSON")
 	stopped := flag.Bool("writers-stopped", false, "operator confirms all payment API/reconciliation/webhook writers are stopped")
+	apply := flag.Bool("apply-rotation", false, "explicitly commit the reviewed testnet rotation offline after backup and writer-fence checks")
+	generation := flag.Int("expected-generation", -1, "independently recorded existing validator rotation generation (required to apply)")
 	flag.Parse()
 	if *anchor == "" || *evidence == "" || flag.NArg() != 0 {
 		log.Fatal("usage: payment-pin-preflight -anchor REVIEW.json -evidence EVIDENCE.json -writers-stopped; use separate current and restored backup DB environment variables")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	if err := run(ctx, *anchor, *evidence, *stopped, os.Getenv("MSL_PAYMENT_DATABASE_URL"), os.Getenv("MSL_PAYMENT_BACKUP_DATABASE_URL"), time.Now()); err != nil {
+	action := run
+	if *apply {
+		action = func(ctx context.Context, a, e string, stopped bool, src, dst string, now time.Time) error {
+			return applyRotation(ctx, a, e, stopped, src, dst, now, *generation)
+		}
+	}
+	if err := action(ctx, *anchor, *evidence, *stopped, os.Getenv("MSL_PAYMENT_DATABASE_URL"), os.Getenv("MSL_PAYMENT_BACKUP_DATABASE_URL"), time.Now()); err != nil {
 		log.Fatal(err)
 	}
 }

@@ -1,8 +1,9 @@
 # Testnet operator checkpoint and recovery preflight
 
-This is **verification only**, not an automatic validator-pin rotation, not a
-production migration, and not a deployment. The existing payment API still
-rejects a configured pin/network differing from the existing database binding.
+The default preflight is **verification only**. An explicit separately reviewed
+offline testnet transition is now supported below; it is not unattended live
+rotation, production migration or deployment. The payment API still rejects a
+configured pin/network differing from its verified database binding.
 Do not reset that binding, clear checkpoints, delete receipts, replace the
 genesis, or re-create a database to bypass it.
 
@@ -108,12 +109,11 @@ recovery, encryption/retention, backup key custody, roles, grants, procedures,
 triggers, sequence state, validator keystores or off-database configuration.
 Keep independent backup copies and separately verify those requirements.
 A failed check is a maintenance stop, **not** permission to clear state.
-The CLI makes no state mutation, repin, backup creation or restore itself.
+The default CLI makes no state mutation, repin, backup creation or restore itself.
 
 After a successful review, separately review a coordinated deployment and
-transactional binding migration under operator control. Such a migration is
-**not** implemented by this preflight. Existing paymentapi startup safeguards
-remain; do not run ad-hoc SQL to force a new pin. Recheck a fresh new signed
+transactional binding migration under operator control. Use only the explicit offline apply workflow below. Existing paymentapi startup
+safeguards remain; do not run ad-hoc SQL to force a new pin. Recheck a fresh new signed
 proof at deployment time; preflight freshness is only checked at invocation.
 Do not promote this testnet configuration or evidence to mainnet.
 
@@ -181,3 +181,103 @@ checkpoints and later receipts. It never uses a live payment database.
 proof41 tests use bundled historical signed fixture data and temporary
 floor directories, including restart rollback, missing/changed anchors,
 and verification before durable advancement.
+
+## Explicit offline testnet apply and historical archive lineage
+
+Stop **all** API, worker, webhook, legacy gateway and database writers after
+independent old/new checkpoint review and a separate isolated backup restore.
+Keep them stopped until reviewed configuration is in place. The default
+read-only preflight is still the first action. For the inaugural transition,
+the independently recorded existing generation is 0; for later transitions
+use a separate operator trust record, not the database being restored.
+
+```sh
+./payment-pin-preflight -anchor REVIEW.json -evidence EVIDENCE.json -writers-stopped
+./payment-pin-preflight -anchor REVIEW.json -evidence EVIDENCE.json -writers-stopped -apply-rotation -expected-generation=0
+```
+
+The testnet-only tool obtains a DB-session writer advisory lock shared with
+the new gateway, plus NOWAIT exclusive table locks, and re-fingerprints the
+entire source against the separate restore. The maximum saved checkpoint
+must equal the independently reviewed old height/root. It verifies every
+retained archive proof against the authenticated roster lineage, exact
+reserved receipt ID, native signature, signed transaction and result Merkle
+proofs, height, parties and amount before sealing eligible current-era
+bytes. Corrupt or mismatched evidence stops the transaction without deleting
+records. It verifies fresh continuous signed transition evidence, checks
+the external prior generation, atomically appends public signed lineage,
+preserves payment/receipt/checkpoint/archive/outbox and old auth records and
+compare-and-swaps the gateway pin/generation. Old challenge/session
+generations become ineligible (normal expiry housekeeping continues).
+No chain write occurs.
+
+The new gateway refuses to start a rotated database unless its independent
+operator-maintained configuration has exact Pin (the reviewed new pin) and
+a matching Rotation object, for example:
+
+```json
+"Rotation": {
+  "InitialPin": "<independent original validator hash>",
+  "Generation": 1,
+  "Height": 103,
+  "Root": "<independently reviewed NEW application root>"
+}
+```
+
+Set the actual verified generation and NewHeight from the review, not the
+example. Keep this configuration and trust record outside the DB backup
+lifecycle. Startup cryptographically re-verifies the bounded historical
+lineage and rejects restored old/missing DB state with current external
+config. Restoring both an old DB and old external trust record is outside
+this protection. Fresh proofs must meet the reviewed global minimum
+height/root as well as each wallet's observed floor; older cached invoice
+status is stale.
+
+The writer fence is defense in depth, not a distributed maintenance service:
+old binaries do not participate and a broken lock connection has a detection
+window. Continue to require explicit operator shutdown and separate DB
+credentials/privileges. Never apply against live writers. Recheck a fresh
+new-pin signed proof before enabling payments. An offline success is not
+production activation.
+
+### Historical receipt verification
+
+Exact header heights covered by continuous signed rotation evidence use the
+authenticated commitment and roster at each height. Verification checks
+LastBlockID, LastCommitHash, the old NextValidatorsHash against the next
+ValidatorsHash, strictly increasing signed timestamps, same transaction and
+result index, successful result code and native signature. A boundary
+receipt may now verify across different sets. Beyond the reviewed new
+endpoint, only the current pinned roster is trusted.
+
+Earlier positive evidence reverified and retained by offline migration may
+be read under a byte-digest seal linked to its exact closing lineage era,
+pin and header bounds. A seal is a local operator/DB integrity record, not a
+new independent signature; it cannot override an exact signed header or
+receipt verification. Newly fetched ancient receipts outside authenticated
+ranges are not accepted. Obtain additional authenticated history and a
+separately reviewed recovery path; never infer absence or payment success.
+The authenticated evidence API retains its existing format and adds
+informational header pin/generation fields. Clients must independently
+verify the receipt and lineage, never trust these fields as pin advice.
+
+Limits: 64 transitions, 128 MiB total signed evidence, each transition at
+most 2048 consecutive headers/32 MiB, each native archived proof up to
+128 KiB, at most 100,000 existing proofs per offline verification. Oversize
+or missing history requires explicit recovery, not truncation or reset.
+No automatic live validator activation, provider discovery or mainnet
+migration has been performed.
+
+## Integrated local regression
+
+After the offline rotation and archive verifier refactor, an isolated
+8-validator/observer Go/Rust and CometBFT chain with a disposable PostgreSQL
+17.12 instance passed the existing Payment API real integration. It verified
+legacy checkout rejection, governed adaptive capacity on that QA chain,
+exact committed archive receipt extraction and automatic recovery of a
+simulated pruned receipt, automatic payment and refund confirmation,
+restart/offline handling, duplicate requests/receipts, wrong pin, CORS,
+verified fee and outbox. This exercises the unchanged-roster runtime path
+alongside the separate actual-PostgreSQL signed old/new migration fixture.
+It does not assert a real public validator roster change or production
+deployment.

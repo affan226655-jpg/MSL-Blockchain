@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log"
 	"msl.local/executor/internal/admission"
+	"msl.local/executor/internal/pinrotation"
 	"net"
 	"net/http"
 	"net/url"
@@ -24,8 +25,32 @@ import (
 //go:embed schema.sql
 var schema string
 
-type config struct{ Network, Pin, Listen, ProofOrigin, SubmitOrigin, IdentityOrigin string }
+type config struct {
+	Network, Pin, Listen, ProofOrigin, SubmitOrigin, IdentityOrigin string
+	Rotation                                                        *rotationConfig
+}
+type rotationConfig struct {
+	InitialPin string
+	Generation int
+	Height     int64
+	Root       string
+}
+
+func checkRotationConfig(l *pinrotation.Lineage, r *rotationConfig) error {
+	if l.Count == 0 {
+		if r == nil {
+			return nil
+		}
+		return errors.New("unexpected rotation configuration for unrotated database")
+	}
+	if r == nil || r.InitialPin != l.InitialPin || r.Generation != l.Count || r.Height != l.Height || r.Root != l.Root {
+		return errors.New("independently reviewed rotation floor required; database restore may be stale")
+	}
+	return nil
+}
+
 type service struct {
+	lineage      *pinrotation.Lineage
 	archive      *receiptArchive
 	webhooks     *webhookWorker
 	db           *sql.DB
@@ -39,7 +64,7 @@ type counter struct {
 	n      int
 }
 
-func initialize(db *sql.DB, network, pin string) error {
+func initialize(db *sql.DB, network, pin string, expected ...*rotationConfig) error {
 	tx, e := db.Begin()
 	if e != nil {
 		return e
@@ -59,12 +84,29 @@ func initialize(db *sql.DB, network, pin string) error {
 		return e
 	}
 
+	if _, e = tx.Exec(pinrotation.Schema); e != nil {
+		return e
+	}
 	if _, e = tx.Exec("INSERT INTO gateway_identity(singleton,network,pin) VALUES(true,$1,$2) ON CONFLICT DO NOTHING", network, pin); e != nil {
 		return e
 	}
 	var n, p string
 	if e = tx.QueryRow("SELECT network,pin FROM gateway_identity WHERE singleton").Scan(&n, &p); e != nil || n != network || p != pin {
 		return errors.New("database belongs to another network or validator set")
+	}
+	if _, e = tx.Exec("UPDATE gateway_identity SET initial_pin=pin WHERE singleton AND initial_pin='' AND rotation_count=0"); e != nil {
+		return e
+	}
+	l, e := pinrotation.Load(context.Background(), tx, network, pin)
+	if e != nil {
+		return e
+	}
+	var r *rotationConfig
+	if len(expected) > 0 {
+		r = expected[0]
+	}
+	if e = checkRotationConfig(l, r); e != nil {
+		return e
 	}
 	return tx.Commit()
 }
@@ -96,18 +138,54 @@ func main() {
 	defer db.Close()
 	db.SetMaxOpenConns(16)
 	db.SetMaxIdleConns(4)
-	if e = initialize(db, cfg.Network, cfg.Pin); e != nil {
+	// Hold the same per-database lock as the offline migration on a dedicated
+	// session; no second current-version writer can start during maintenance.
+	fence, e := db.Conn(context.Background())
+	if e != nil {
+		log.Fatal("writer fence unavailable")
+	}
+	defer fence.Close()
+	var locked bool
+	if e = fence.QueryRowContext(context.Background(), "SELECT pg_try_advisory_lock($1)", pinrotation.WriterLockID).Scan(&locked); e != nil || !locked {
+		log.Fatal("payment database writer or maintenance already active")
+	}
+	if e = initialize(db, cfg.Network, cfg.Pin, cfg.Rotation); e != nil {
 		log.Fatal("database initialization or network binding failed")
 	}
 	archive, e := openReceiptArchive(cfg.Network, cfg.Pin, os.Getenv("MSL_PAYMENT_ARCHIVE_RPC"))
 	if e != nil {
 		log.Fatal("invalid pinned archive configuration")
 	}
-	s := &service{db: db, chain: c, network: cfg.Network, pin: cfg.Pin, limits: map[string]counter{}}
+	lineage, e := pinrotation.Load(context.Background(), db, cfg.Network, cfg.Pin)
+	if e != nil || checkRotationConfig(lineage, cfg.Rotation) != nil {
+		log.Fatal("validator lineage or independently reviewed configuration floor failed")
+	}
+	s := &service{db: db, chain: c, network: cfg.Network, pin: cfg.Pin, lineage: lineage, limits: map[string]counter{}}
 	s.archive = archive
+	if archive != nil {
+		archive.lineage = lineage
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	go func() {
+		tick := time.NewTicker(2 * time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				check, cancel := context.WithTimeout(ctx, 2*time.Second)
+				var alive bool
+				err := fence.QueryRowContext(check, "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory' AND pid=pg_backend_pid() AND granted AND classid=($1::bigint >> 32)::oid AND objid=($1::bigint & 4294967295)::oid AND objsubid=1)", pinrotation.WriterLockID).Scan(&alive)
+				cancel()
+				if err != nil || !alive {
+					log.Fatal("payment database writer fence lost")
+				}
+			}
+		}
+	}()
 	worker, e := loadWebhookWorker(db, cfg.Network, os.Getenv("MSL_PAYMENT_WEBHOOK_CONFIG"))
 	if e != nil {
 		log.Fatal("invalid private webhook configuration")
@@ -274,7 +352,7 @@ func (s *service) challenge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	expiry := time.Now().Unix() + 120
-	if _, e = s.db.ExecContext(r.Context(), "INSERT INTO auth_challenges(id,wallet,expiry) VALUES($1,$2,$3)", id, q.Wallet, expiry); e != nil {
+	if _, e = s.db.ExecContext(r.Context(), "INSERT INTO auth_challenges(id,wallet,expiry,pin_generation) VALUES($1,$2,$3,$4)", id, q.Wallet, expiry, s.generation()); e != nil {
 		fail(w, 503, "unavailable")
 		return
 	}
@@ -301,7 +379,7 @@ func (s *service) verify(w http.ResponseWriter, r *http.Request) {
 	var wallet string
 	var expiry int64
 	var used bool
-	e = tx.QueryRowContext(r.Context(), "SELECT wallet,expiry,consumed FROM auth_challenges WHERE id=$1 FOR UPDATE", q.Challenge).Scan(&wallet, &expiry, &used)
+	e = tx.QueryRowContext(r.Context(), "SELECT wallet,expiry,consumed FROM auth_challenges WHERE id=$1 AND pin_generation=$2 FOR UPDATE", q.Challenge, s.generation()).Scan(&wallet, &expiry, &used)
 	if e != nil || used || expiry < time.Now().Unix() || !verifySig(wallet, q.PublicKey, q.Signature, challengeMessage(s.network, wallet, q.Challenge, expiry)) {
 		fail(w, 401, "challenge rejected")
 		return
@@ -316,7 +394,7 @@ func (s *service) verify(w http.ResponseWriter, r *http.Request) {
 		fail(w, 503, "unavailable")
 		return
 	}
-	if _, e = tx.ExecContext(r.Context(), "INSERT INTO auth_sessions(token_hash,wallet,expiry) VALUES($1,$2,$3)", hash([]byte(token)), wallet, expires); e != nil || tx.Commit() != nil {
+	if _, e = tx.ExecContext(r.Context(), "INSERT INTO auth_sessions(token_hash,wallet,expiry,pin_generation) VALUES($1,$2,$3,$4)", hash([]byte(token)), wallet, expires, s.generation()); e != nil || tx.Commit() != nil {
 		fail(w, 503, "unavailable")
 		return
 	}
@@ -329,8 +407,14 @@ func (s *service) authorize(r *http.Request) (string, error) {
 		return "", errors.New("invalid token")
 	}
 	var a string
-	e := s.db.QueryRowContext(r.Context(), "SELECT wallet FROM auth_sessions WHERE token_hash=$1 AND expiry>$2", hash([]byte(token)), time.Now().Unix()).Scan(&a)
+	e := s.db.QueryRowContext(r.Context(), "SELECT wallet FROM auth_sessions WHERE token_hash=$1 AND expiry>$2 AND pin_generation=$3", hash([]byte(token)), time.Now().Unix(), s.generation()).Scan(&a)
 	return a, e
+}
+func (s *service) generation() int {
+	if s.lineage == nil {
+		return 0
+	}
+	return s.lineage.Count
 }
 func (s *service) verified(ctx context.Context, wallet string) (proofState, error) {
 	var height int64
@@ -339,8 +423,12 @@ func (s *service) verified(ctx context.Context, wallet string) (proofState, erro
 	if e != nil && !errors.Is(e, sql.ErrNoRows) {
 		return proofState{}, unavailable
 	}
+	if s.lineage != nil && s.lineage.Height > height {
+		height = s.lineage.Height
+		root = s.lineage.Root
+	}
 	p, e := s.chain.Proof(ctx, wallet, max(1, height))
-	if e != nil || p.Net != s.network || p.Height < max(1, height) || p.Height == height && root != p.Root || !digest.MatchString(p.Root) {
+	if e != nil || p.Net != s.network || p.Height < max(1, height) || p.Height == height && root != p.Root || s.lineage != nil && p.Height == s.lineage.Height && p.Root != s.lineage.Root || !digest.MatchString(p.Root) {
 		return proofState{}, unavailable
 	}
 	res, e := s.db.ExecContext(ctx, `INSERT INTO checkpoints(wallet,height,root) VALUES($1,$2,$3) ON CONFLICT(wallet) DO UPDATE SET height=excluded.height,root=excluded.root WHERE checkpoints.height<excluded.height OR (checkpoints.height=excluded.height AND checkpoints.root=excluded.root)`, wallet, p.Height, p.Root)

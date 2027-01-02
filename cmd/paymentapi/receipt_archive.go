@@ -7,22 +7,20 @@ import (
 	"context"
 	"database/sql"
 	_ "embed"
-	"encoding/base64"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"time"
 
 	ab "github.com/cometbft/cometbft/abci/types"
 	ed25519 "github.com/cometbft/cometbft/crypto/ed25519"
-	merkle "github.com/cometbft/cometbft/crypto/merkle"
 	cjson "github.com/cometbft/cometbft/libs/json"
 	cm "github.com/cometbft/cometbft/types"
+	"msl.local/executor/internal/paymentarchive"
+	"msl.local/executor/internal/pinrotation"
 	"msl.local/executor/light6"
 )
 
@@ -36,6 +34,7 @@ const receiptArchiveMaxProof = 128 << 10
 type receiptArchive struct {
 	network, pin, origin string
 	client               *http.Client
+	lineage              *pinrotation.Lineage
 }
 
 func openReceiptArchive(network, pin, origin string) (*receiptArchive, error) {
@@ -45,7 +44,7 @@ func openReceiptArchive(network, pin, origin string) (*receiptArchive, error) {
 	if !digest.MatchString(network) || network == mainNetwork || !digest.MatchString(pin) || !localOrigin(origin) {
 		return nil, errors.New("archive requires pinned testnet loopback RPC")
 	}
-	return &receiptArchive{network, pin, origin, &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: nil, DisableCompression: true}, CheckRedirect: func(*http.Request, []*http.Request) error { return unavailable }}}, nil
+	return &receiptArchive{network: network, pin: pin, origin: origin, client: &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: nil, DisableCompression: true}, CheckRedirect: func(*http.Request, []*http.Request) error { return unavailable }}}, nil
 }
 func (a *receiptArchive) get(ctx context.Context, path string, target any) error {
 	req, e := http.NewRequestWithContext(ctx, "GET", a.origin+path, nil)
@@ -97,118 +96,31 @@ func (a *receiptArchive) keys(ctx context.Context, h int64) ([][]byte, error) {
 	}
 	return keys, nil
 }
-func archiveSigned(h cm.SignedHeader, keys [][]byte, network, pin string, height int64) error {
-	if !digest.MatchString(network) || network == mainNetwork || !digest.MatchString(pin) || height < 1 || h.Header == nil || h.Commit == nil {
-		return unavailable
-	}
-	vs := light6.Set(keys)
-	if vs == nil || hex.EncodeToString(vs.Hash()) != pin {
-		return unavailable
-	}
-	chainID := "msl6-" + network[:32]
-	if h.Height != height || h.Time.After(time.Now().Add(15*time.Second)) || h.ValidateBasic(chainID) != nil || !bytes.Equal(h.ValidatorsHash, vs.Hash()) || vs.VerifyCommitLightAllSignatures(chainID, h.Commit.BlockID, height, h.Commit) != nil {
-		return unavailable
-	}
-	return nil
-}
 
-// Compact positive evidence anchored to the pinned same-set signed headers at
-// H and H+1. Both proofs bind the exact same zero-based transaction index.
-type archivedReceiptProof struct {
-	Header, Next   cm.SignedHeader
-	Keys, NextKeys [][]byte
-	Tx             cm.TxProof
-	Result         []byte
-	ResultProof    merkle.Proof
-}
+type archivedReceiptProof paymentarchive.Proof
 
-// Decode only plain native P-256 Transfer (including consensus certificate or
-// compact wire39 encoding). Reject co-sign, enrollment, large notices,
-// governed P2P, VM, and mixed packets: their result codes alone may not imply
-// this receipt's monetary semantics. This mirrors the core Transfer wire layout.
 func archiveTransfer(raw []byte, network string, h int64) (transfer, bool) {
+	v, ok := paymentarchive.TransferAt(raw, network, h)
 	var t transfer
-	if len(raw) == 0 || len(raw) > 256000 {
-		return t, false
-	}
-	if bytes.HasPrefix(raw, []byte{0x89, 'M', 'S', 39}) {
-		if len(raw) < 213 || (len(raw) != 213 && (len(raw) < 221 || (len(raw)-221)%65 != 0 || (len(raw)-221)/65 > 32)) {
-			return t, false
-		}
-		n := binary.BigEndian.Uint64(raw[189:])
-		k := raw[4:69]
-		f := sha256Bytes(k)
-		t = transfer{Ed: k, From: "p5" + base64.RawURLEncoding.EncodeToString(f), To: "p5" + base64.RawURLEncoding.EncodeToString(raw[69:101]), Signature: hex.EncodeToString(raw[101:165]), Value: strconv.FormatUint(binary.BigEndian.Uint64(raw[165:]), 10), Fee: strconv.FormatUint(binary.BigEndian.Uint64(raw[173:]), 10), Nonce: &n, Window: &window{Chain: numericID, From: int64(binary.BigEndian.Uint64(raw[197:])), Until: int64(binary.BigEndian.Uint64(raw[205:])), MaxFee: strconv.FormatUint(binary.BigEndian.Uint64(raw[181:]), 10)}}
-	} else {
-		var item struct {
-			VM, PoES, P2P, Pay, Certificate, Budget, Pulse, Change json.RawMessage
-			Transfer                                               *transfer
-			Release, Enroll, Bind, CoSig                           string
-			CoKey                                                  []byte
-		}
-		d := json.NewDecoder(bytes.NewReader(raw))
-		d.DisallowUnknownFields()
-		if d.Decode(&item) != nil || d.Decode(new(any)) != io.EOF || item.Transfer == nil || item.Release+item.Enroll+item.Bind+item.CoSig != "" || len(item.CoKey) > 0 {
-			return t, false
-		}
-		for _, x := range []json.RawMessage{item.VM, item.PoES, item.P2P, item.Pay, item.Budget, item.Pulse, item.Change} {
-			if len(x) > 0 && string(x) != "null" {
-				return t, false
-			}
-		}
-		t = *item.Transfer
-	}
-	v, vok := amount(t.Value)
-	fee, fok := amount(t.Fee)
-	if !vok || v == 0 || v >= 2500000000 || !fok || fee < 100 || fee > 1000000 || t.Nonce == nil || t.From == t.To || !address(t.To) || len(t.PQ) > 0 || len(t.Proof) > 0 {
-		return t, false
-	}
-	if t.Window != nil {
-		w := t.Window
-		cap, ok := amount(w.MaxFee)
-		if !ok || cap < fee || cap > 1000000 || w.Chain != numericID || w.From < 1 || h < w.From || h > w.Until || w.Until-w.From >= 100 {
-			return t, false
-		}
-	}
-	if !verifySig(t.From, t.Ed, t.Signature, t.message(network)) {
+	if !ok || json.Unmarshal(enc(v), &t) != nil {
 		return t, false
 	}
 	return t, true
 }
 
-func (p archivedReceiptProof) verify(network, pin string, maxHeight int64) (out light6.Payment, err error) {
-	defer func() {
-		if recover() != nil {
-			out = light6.Payment{}
-			err = unavailable
-		}
-	}()
-	if p.Header.Header == nil || p.Next.Header == nil {
-		return out, unavailable
-	}
-	h := p.Header.Height
-	if h < 1 || h > maxHeight || archiveSigned(p.Header, p.Keys, network, pin, h) != nil || archiveSigned(p.Next, p.NextKeys, network, pin, h+1) != nil || !p.Next.LastBlockID.Equals(p.Header.Commit.BlockID) || p.Next.Time.Before(p.Header.Time) {
-		return out, unavailable
-	}
-	if p.Tx.Proof.Total <= 0 || p.Tx.Proof.Total > receiptArchiveMaxTx || p.Tx.Proof.Index < 0 || p.Tx.Proof.Index >= p.Tx.Proof.Total || p.Tx.Proof.Total != p.ResultProof.Total || p.Tx.Proof.Index != p.ResultProof.Index || len(p.Result) > 65536 {
-		return out, unavailable
-	}
-	if p.Tx.Validate(p.Header.DataHash) != nil || p.ResultProof.Verify(p.Next.LastResultsHash, p.Result) != nil {
-		return out, unavailable
-	}
-	var r ab.ExecTxResult
-	if r.Unmarshal(p.Result) != nil || r.Code != 0 {
-		return out, unavailable
-	}
-	rb, e := cm.NewResults([]*ab.ExecTxResult{&r})[0].Marshal()
-	if e != nil || !bytes.Equal(rb, p.Result) {
-		return out, unavailable
-	}
-	t, ok := archiveTransfer(p.Tx.Data, network, h)
-	if !ok {
-		return out, unavailable
-	}
-	return light6.Payment{ID: hash(enc(t)), From: t.From, To: t.To, Amount: t.Value, Fee: t.Fee, Height: h}, nil
+type archivePinFunc = paymentarchive.ResolvePin
+
+func lineagePin(l *pinrotation.Lineage, pin string) archivePinFunc {
+	return paymentarchive.LineagePin(l, pin)
+}
+func trustedArchivePair(h, n cm.SignedHeader, keys, nextKeys [][]byte, network string, resolve archivePinFunc) bool {
+	return paymentarchive.TrustedPair(h, n, keys, nextKeys, network, resolve)
+}
+func (p archivedReceiptProof) verify(network, pin string, maxHeight int64) (light6.Payment, error) {
+	return paymentarchive.Proof(p).Verify(network, pin, maxHeight)
+}
+func (p archivedReceiptProof) verifyUsing(network string, resolve archivePinFunc, maxHeight int64) (light6.Payment, error) {
+	return paymentarchive.Proof(p).VerifyUsing(network, resolve, maxHeight)
 }
 
 func (a *receiptArchive) block(ctx context.Context, h int64, expected, nextHash, tipRoot string, tipHeight int64) (out *archivedReceiptProof, following string, err error) {
@@ -240,7 +152,7 @@ func (a *receiptArchive) block(ctx context.Context, h int64, expected, nextHash,
 	if e != nil {
 		return nil, "", e
 	}
-	if archiveSigned(c.SignedHeader, keys, a.network, a.pin, h) != nil || archiveSigned(n.SignedHeader, nextKeys, a.network, a.pin, h+1) != nil || !n.SignedHeader.LastBlockID.Equals(c.SignedHeader.Commit.BlockID) || n.SignedHeader.Time.Before(c.SignedHeader.Time) {
+	if c.SignedHeader.Header == nil || c.SignedHeader.Height != h || !trustedArchivePair(c.SignedHeader, n.SignedHeader, keys, nextKeys, a.network, lineagePin(a.lineage, a.pin)) {
 		return nil, "", unavailable
 	}
 	bh := hex.EncodeToString(c.SignedHeader.Hash())
@@ -275,7 +187,7 @@ func (a *receiptArchive) block(ctx context.Context, h int64, expected, nextHash,
 			return nil, "", unavailable
 		}
 		p := archivedReceiptProof{Header: c.SignedHeader, Next: n.SignedHeader, Keys: keys, NextKeys: nextKeys, Tx: b.Block.Txs.Proof(i), Result: rb, ResultProof: results.ProveResult(i)}
-		v, e := p.verify(a.network, a.pin, tipHeight)
+		v, e := p.verifyUsing(a.network, lineagePin(a.lineage, a.pin), tipHeight)
 		if e != nil || v.ID != expected {
 			return nil, "", unavailable
 		}
@@ -330,6 +242,24 @@ func (s *service) quarantineReceipt(ctx context.Context, invoiceID string, v lig
 	}
 	return nil
 }
+func (s *service) verifyStoredArchive(ctx context.Context, raw []byte, ev archivedReceiptProof, id string, tip int64) (light6.Payment, error) {
+	var seal *paymentarchive.Seal
+	if s.lineage != nil && s.lineage.Count > 0 {
+		x := new(paymentarchive.Seal)
+		err := s.db.QueryRowContext(ctx, "SELECT pin,evidence_digest,max_header,generation FROM gateway_archive_seals WHERE receipt_id=$1", id).Scan(&x.Pin, &x.Digest, &x.MaxHeader, &x.Generation)
+		if err == nil {
+			seal = x
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return light6.Payment{}, unavailable
+		}
+	}
+	resolve, e := paymentarchive.StoredPin(s.lineage, s.pin, raw, seal)
+	if e != nil {
+		return light6.Payment{}, unavailable
+	}
+	return ev.verifyUsing(s.network, resolve, tip)
+}
+
 func (s *service) recoverArchived(ctx context.Context, a *receiptArchive, id string, p proofState) (proofState, error) {
 	i, e := getInvoice(ctx, s.db, id)
 	if e != nil {
@@ -371,7 +301,7 @@ func (s *service) recoverArchived(ctx context.Context, a *receiptArchive, id str
 			if len(raw) > receiptArchiveMaxProof || cjson.Unmarshal(raw, &ev) != nil {
 				return p, unavailable
 			}
-			v, e := ev.verify(s.network, s.pin, p.Height)
+			v, e := s.verifyStoredArchive(ctx, raw, ev, q.id, p.Height)
 			if e != nil || !q.matches(v, p.Height) || v.Height == p.Height && hex.EncodeToString(ev.Next.AppHash) != p.Root {
 				return p, unavailable
 			}
@@ -428,7 +358,7 @@ func (s *service) recoverArchived(ctx context.Context, a *receiptArchive, id str
 			continue
 		}
 		if ev != nil {
-			v, e := ev.verify(s.network, s.pin, p.Height)
+			v, e := ev.verifyUsing(s.network, lineagePin(s.lineage, s.pin), p.Height)
 			if e != nil || !q.matches(v, p.Height) || v.Height == p.Height && hex.EncodeToString(ev.Next.AppHash) != p.Root {
 				tx.Rollback()
 				return p, unavailable
@@ -522,11 +452,11 @@ func (s *service) receiptEvidence(w http.ResponseWriter, r *http.Request, wallet
 		fail(w, 503, "verified historical evidence unavailable")
 		return
 	}
-	v, e := ev.verify(s.network, s.pin, p.Height)
+	v, e := s.verifyStoredArchive(ctx, raw, ev, q.id, p.Height)
 	if e != nil || !q.matches(v, p.Height) || v.Height == p.Height && hex.EncodeToString(ev.Next.AppHash) != p.Root {
 		fail(w, 503, "verified historical evidence unavailable")
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	reply(w, 200, map[string]any{"format": "msl-testnet-historical-result-v1", "invoice_id": i.ID, "kind": q.kind, "receipt_id": v.ID, "block_height": v.Height, "late": q.kind == "payment" && v.Height > q.expiry, "evidence": json.RawMessage(raw), "verified_tip_height": p.Height, "verified_tip_root": p.Root})
+	reply(w, 200, map[string]any{"format": "msl-testnet-historical-result-v1", "invoice_id": i.ID, "kind": q.kind, "receipt_id": v.ID, "block_height": v.Height, "late": q.kind == "payment" && v.Height > q.expiry, "evidence": json.RawMessage(raw), "verified_tip_height": p.Height, "verified_tip_root": p.Root, "validator_generation": s.generation(), "header_pin": hex.EncodeToString(ev.Header.ValidatorsHash), "next_header_pin": hex.EncodeToString(ev.Next.ValidatorsHash)})
 }

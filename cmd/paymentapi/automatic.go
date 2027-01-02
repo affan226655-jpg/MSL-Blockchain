@@ -191,7 +191,7 @@ func (s *service) invoiceStatus(w http.ResponseWriter, r *http.Request, wallet, 
 		fail(w, 503, "status unavailable")
 		return
 	}
-	stale := !checked.Valid || time.Since(checked.Time) > 90*time.Second || syncErr.Valid
+	stale := !checked.Valid || time.Since(checked.Time) > 90*time.Second || syncErr.Valid || s.lineage != nil && (h < s.lineage.Height || h == s.lineage.Height && root != s.lineage.Root)
 	v := invoiceJSON(i, s.network)
 	if stale || h >= i.Expiry {
 		v["qr"] = ""

@@ -63,6 +63,11 @@ func inspectDB(ctx context.Context, dsn string, a pinrotation.Anchor) (snapshot,
 	if err = tx.QueryRowContext(ctx, "SHOW transaction_read_only").Scan(&readOnly); err != nil || readOnly != "on" {
 		return result, errors.New("database transaction is not read-only")
 	}
+	return inspectSnapshot(ctx, tx, a)
+}
+func inspectSnapshot(ctx context.Context, tx *sql.Tx, a pinrotation.Anchor) (snapshot, error) {
+	var result snapshot
+	var err error
 	if err = tx.QueryRowContext(ctx, "SELECT pg_catalog.current_database()").Scan(&result.database); err != nil {
 		return result, errors.New("database identity unavailable")
 	}
