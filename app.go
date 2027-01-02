@@ -224,6 +224,8 @@ func main() {
 		phoneCLI(dir)
 	case "release-vote", "release-check":
 		releaseCLI(dir)
+	case "failover-observer66":
+		must(recoveryCLI66(os.Args))
 	case "backup65", "verify-recovery65", "restore-observer65":
 		must(recoveryCLI65(os.Args))
 	case "backup13", "restore13", "scrub13":

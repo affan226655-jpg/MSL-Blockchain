@@ -27,6 +27,10 @@ import (
 // Disposable signed founding and four fresh consensus validators. No live
 // credentials or historical signer state are read or used.
 func recoveryFixture65(t *testing.T) (RecoveryReview65, Record111, []byte, ed.PrivKey) {
+	a, r, sign, key, _ := recoveryFixtureAll65(t)
+	return a, r, sign, key
+}
+func recoveryFixtureAll65(t *testing.T) (RecoveryReview65, Record111, []byte, ed.PrivKey, map[string]ed.PrivKey) {
 	t.Helper()
 	f := Founding{Charter: Charter{Lab: true}}
 	var keys [][]byte
@@ -92,7 +96,7 @@ func recoveryFixture65(t *testing.T) (RecoveryReview65, Record111, []byte, ed.Pr
 	if a.checkSignState(record, sign) != nil {
 		t.Fatal("synthetic signature fixture rejected")
 	}
-	return a, record, sign, signer
+	return a, record, sign, signer, private
 }
 func TestRecovery65CLI(t *testing.T) {
 	invoke := recoveryCLI65
