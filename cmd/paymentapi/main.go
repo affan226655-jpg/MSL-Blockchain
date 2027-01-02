@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"msl.local/executor/internal/admission"
 	"net"
 	"net/http"
 	"net/url"
@@ -116,9 +117,11 @@ func main() {
 	if worker != nil {
 		go worker.run(ctx)
 	}
-	httpServer := &http.Server{Addr: cfg.Listen, Handler: s, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 25 * time.Second, WriteTimeout: 40 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+	// Reserve DB pool capacity for automatic reconciliation and webhook work.
+	h := admission.Wrap(s, admission.Limits{Concurrent: 8, Burst: 32, PerSecond: 32}, "", admission.Limits{})
+	httpServer := &http.Server{Addr: cfg.Listen, Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 25 * time.Second, WriteTimeout: 40 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 	log.Print("MSL testnet payment service listening on private loopback")
-	if e = httpServer.ListenAndServe(); e != nil && !errors.Is(e, http.ErrServerClosed) {
+	if e = admission.ListenAndServe(httpServer, 64); e != nil && !errors.Is(e, http.ErrServerClosed) {
 		log.Fatal(e)
 	}
 }

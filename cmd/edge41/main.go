@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"msl.local/executor/internal/admission"
 	"msl.local/executor/internal/guard"
 	"net"
 	"net/http"
@@ -271,8 +272,10 @@ func main() {
 	for _, b := range p.peers {
 		go p.watch(b)
 	}
-	s := http.Server{Addr: c.Listen, Handler: p, ReadTimeout: 8 * time.Second, WriteTimeout: 370 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192}
-	log.Fatal(s.ListenAndServe())
+	// Long-lived explorer streams may not consume the ordinary request budget.
+	h := admission.Wrap(p, admission.Limits{Concurrent: 56, Burst: 128, PerSecond: 160}, "/v1/events", admission.Limits{Concurrent: 8, Burst: 8, PerSecond: 4})
+	s := http.Server{Addr: c.Listen, Handler: h, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 8 * time.Second, WriteTimeout: 370 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192}
+	log.Fatal(admission.ListenAndServe(&s, 128))
 }
 
 func (p *pool) permit46() bool {

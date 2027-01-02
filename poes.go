@@ -29,6 +29,7 @@ const (
 )
 
 type PoPolicy struct {
+	ResilientCommittees11     bool         `json:",omitempty"` // governed minimum four members per prepare committee
 	FullRosterPrepare11       bool         `json:",omitempty"` // governed full-roster prepare fallback
 	Wallet22                  bool         `json:",omitempty"` // opt-in basic wallet identity and P2P on unified networks
 	Native58                  bool         `json:",omitempty"`
@@ -504,5 +505,5 @@ func (s Snapshot5) restrictPo(m Item5) bool {
 	return risky && s.riskPo().Level >= 3
 }
 func (s Snapshot5) reportPo() map[string]any {
-	return map[string]any{"network": s.Network, "plannedNumericID": poChain, "height": s.Height, "active": s.poLive(), "risk": s.riskPo(), "state": s.PoES, "epochBlocks": poEpoch, "evidenceDays": poAge / poDay, "reviewDays": poReview / poDay, "exitDays": poExit / poDay, "quorum": quor(len(s.Members)), "privateCommittee": false, "independentShardCommit": false}
+	return map[string]any{"network": s.Network, "plannedNumericID": poChain, "height": s.Height, "active": s.poLive(), "risk": s.riskPo(), "economicAdvisory": s.economicAdvisoryPo(), "state": s.PoES, "epochBlocks": poEpoch, "evidenceDays": poAge / poDay, "reviewDays": poReview / poDay, "exitDays": poExit / poDay, "quorum": quor(len(s.Members)), "privateCommittee": false, "independentShardCommit": false}
 }

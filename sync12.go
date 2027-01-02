@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -226,8 +227,26 @@ func (a *App5) delta12(w http.ResponseWriter, r *http.Request) {
 	if !full {
 		patch = delta11(from, b)
 	}
-	json.NewEncoder(w).Encode(update12{full, patch, root11(b), signed.Result.Header})
+	writeUpdate12(w, r, update12{full, patch, root11(b), signed.Result.Header})
 }
+
+// Existing JSON clients remain compatible. Go HTTP transports negotiate gzip
+// and transparently decompress; pull12 applies its limit *after* decompression.
+func writeUpdate12(w http.ResponseWriter, r *http.Request, p update12) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Add("Vary", "Accept-Encoding")
+	// Only accept the standard transport's exact gzip token. Do not interpret
+	// q-values as permission to gzip for older callers.
+	if strings.EqualFold(strings.TrimSpace(r.Header.Get("Accept-Encoding")), "gzip") {
+		w.Header().Set("Content-Encoding", "gzip")
+		z := gzip.NewWriter(w)
+		defer z.Close()
+		_ = json.NewEncoder(z).Encode(p)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(p)
+}
+
 func validOrigin12(origin string) bool {
 	u, e := url.Parse(origin)
 	return e == nil && u.Host != "" && u.User == nil && u.Path == "" && u.RawQuery == "" && u.Fragment == "" && (u.Scheme == "https" || u.Scheme == "http" && net.ParseIP(u.Hostname()).IsLoopback())

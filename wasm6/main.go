@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"msl.local/executor/internal/pinrotation"
 	"msl.local/executor/light6"
 	"syscall/js"
 	"time"
@@ -23,6 +24,15 @@ func main() {
 			return ""
 		}
 		return string(b)
+	}))
+	js.Global().Set("verifyRotationMSL", js.FuncOf(func(_ js.Value, a []js.Value) any {
+		if len(a) != 2 || a[0].Type() != js.TypeString || a[1].Type() != js.TypeString {
+			return ""
+		}
+		if pinrotation.VerifyJSON([]byte(a[0].String()), []byte(a[1].String()), time.Now()) != nil {
+			return ""
+		}
+		return "verified"
 	}))
 	select {}
 }

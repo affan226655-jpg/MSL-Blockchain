@@ -224,6 +224,8 @@ func main() {
 		phoneCLI(dir)
 	case "release-vote", "release-check":
 		releaseCLI(dir)
+	case "backup65", "verify-recovery65", "restore-observer65":
+		must(recoveryCLI65(os.Args))
 	case "backup13", "restore13", "scrub13":
 		recoveryCLI13(os.Args)
 	case "budget14":
@@ -242,6 +244,8 @@ func main() {
 		attestCLI12(os.Args)
 	case "mirror12":
 		mirrorCLI12(dir)
+	case "replicate-shards12", "verify-replicas12":
+		must(replicaCLI12(os.Args))
 	case "network-info":
 		fmt.Println(string(enc(networkIdentity(Snapshot5{Network: load5(dir).net()}))))
 	case "profile39", "blocks39":
@@ -258,7 +262,7 @@ func main() {
 		shadowCLI38(os.Args)
 	case "admission-message":
 		admissionCLI38(os.Args)
-	case "poes-preflight", "poes-message", "poes-signals":
+	case "poes-preflight", "poes-message", "poes-signals", "poes-economic-gate":
 		poCLI(os.Args)
 	case "inspect11", "certify11", "verify11":
 		continuity111(os.Args)

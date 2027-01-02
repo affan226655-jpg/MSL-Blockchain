@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strconv"
 )
 
@@ -34,6 +35,7 @@ func diff11[T any](a, b map[string]T) (map[string]T, []string) {
 			delete(changed, k)
 		}
 	}
+	sort.Strings(removed)
 	return changed, removed
 }
 func delta11(a, b Snapshot5) Delta11 {

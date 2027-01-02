@@ -51,6 +51,24 @@ func (s Snapshot5) groups11() [][]string {
 	}
 	return groups
 }
+
+// The global roster already has a minimum of four validators (roster5).
+// With the governed option active, reserve at least four members for each
+// prepare committee. One lane is the global roster, not independent finality.
+const prepareCommitteeMin11 = 4
+
+func (s Snapshot5) resilientCommittees11() bool {
+	return s.Plan != nil && s.poLive() && s.PoES.Policy.ResilientCommittees11
+}
+
+func resilientCap11(members int) int {
+	cap := 1
+	for cap < 8 && members >= 2*cap*prepareCommitteeMin11 {
+		cap *= 2
+	}
+	return cap
+}
+
 func (s *Snapshot5) advance11(prev Snapshot5, h int64) {
 	if s.Plan == nil {
 		return
@@ -74,14 +92,41 @@ func (s *Snapshot5) advance11(prev Snapshot5, h int64) {
 	p.Load += n - p.Recent[h%8]
 	p.Recent[h%8] = n
 	old := p.Count
-	if p.Load >= 2*old && old < 8 && len(s.Members) >= 4*old {
-		p.Count *= 2
-	}
-	if p.Idle >= 12 && p.Count > 2 {
-		p.Count /= 2
-	}
-	for p.Count > 2 && len(s.Members) < p.Count*2 {
-		p.Count /= 2
+	resilient := s.resilientCommittees11()
+	changedPolicy := prev.resilientCommittees11() != resilient
+	if resilient {
+		// Apply roster limits immediately at the committed block boundary.
+		// Never use local availability, endpoint responses, or wall clock
+		// observations to change the globally replayed layout.
+		maximum := resilientCap11(len(s.Members))
+		switch {
+		case old > maximum:
+			p.Count = maximum
+		// Retain the historical idle minimum of two lanes whenever
+		// the roster safely supports it. One lane is forced only by
+		// the minimum committee size.
+		case p.Idle >= 12 && old > 2:
+			p.Count /= 2
+		case p.Load >= 2*old && old < maximum:
+			p.Count *= 2
+		}
+	} else {
+		// Preserve the historical layout algorithm exactly when the
+		// policy was never enabled. An explicit governed opt-out restores
+		// its two-lane minimum if the active layout had merged to one.
+		if changedPolicy && old == 1 {
+			p.Count = 2
+		} else {
+			if p.Load >= 2*old && old < 8 && len(s.Members) >= 4*old {
+				p.Count *= 2
+			}
+			if p.Idle >= 12 && p.Count > 2 {
+				p.Count /= 2
+			}
+			for p.Count > 2 && len(s.Members) < p.Count*2 {
+				p.Count /= 2
+			}
+		}
 	}
 	if old < p.Count {
 		p.Splits++
@@ -93,7 +138,7 @@ func (s *Snapshot5) advance11(prev Snapshot5, h int64) {
 		p.Load = 0
 		p.Recent = [8]int{}
 	}
-	if old != p.Count || prev.Version != s.Version || h%64 == 0 {
+	if old != p.Count || prev.Version != s.Version || h%64 == 0 || changedPolicy {
 		p.Revision++
 	}
 	s.Plan = &p
@@ -258,7 +303,12 @@ func (a *App5) http11(w http.ResponseWriter, r *http.Request) bool {
 			vals[i] = fmt.Sprint(v)
 		}
 		liq, ok := s.audit8()
-		w.Write(enc(map[string]any{"network": s.Network, "height": s.Height, "plan": s.Plan, "committees": g, "balances": vals, "liquid": fmt.Sprint(liq), "cap": fmt.Sprint(cap8), "verified": ok && liq == total}))
+		report := map[string]any{"network": s.Network, "height": s.Height, "plan": s.Plan, "committees": g, "balances": vals, "liquid": fmt.Sprint(liq), "cap": fmt.Sprint(cap8), "verified": ok && liq == total}
+		if s.resilientCommittees11() {
+			report["minPrepareCommittee"] = prepareCommitteeMin11
+			report["maxResilientLanes"] = resilientCap11(len(s.Members))
+		}
+		w.Write(enc(report))
 		return true
 	}
 	if r.Method != "POST" || (r.URL.Path != "/v11/prepare" && !full) || r.Header.Get("Content-Type") != "application/json" || len(a.duty) != 64 {

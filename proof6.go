@@ -15,6 +15,12 @@ import (
 )
 
 func commitment(s Snapshot5) (light6.Meta, *light6.Tree) {
+	return commitmentFrom(s, nil)
+}
+
+// Build fresh rows from the authoritative state, then reuse only identical
+// bucket hashes. The metadata still commits to the entire canonical snapshot.
+func commitmentFrom(s Snapshot5, previous *light6.Tree) (light6.Meta, *light6.Tree) {
 	t := new(light6.Tree)
 	for id, a := range s.Ledger.Accounts {
 		i := light6.Index(id)
@@ -45,7 +51,7 @@ func commitment(s Snapshot5) (light6.Meta, *light6.Tree) {
 			b[id] = row
 		}
 	}
-	t.Build()
+	t.BuildFrom(previous)
 	return light6.Meta{Adaptive: s.Capacity != nil, Day: s.Day, Network: s.Network, Height: s.Height, Fee: s.Ledger.Fee, Epoch: s.Version, State: hash(s)}, t
 }
 func digest5(s Snapshot5) []byte { m, t := commitment(s); return light6.Root(m, t.Nodes[1]) }

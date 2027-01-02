@@ -53,3 +53,69 @@ Use `msl poes-message proposal.json NETWORK` for hex of the exact unsigned paylo
 ## Release gates
 
 G0 still requires a verified current database and encrypted restore. G1 local accounting, replay, maturity and persistence tests cover part of ledger assurance. G2 needs fault injection, partitions and membership recovery. G3 needs real signer failure drills. G4 needs broader economic scenarios and calibration. G5 needs isolated network resilience testing. G6 needs distributed 31/100/301-node runs and 100k, 1M and 10M signed transactions with latency percentiles, throughput, errors and resource data. Current roster limit remains 32. G7 requires independent audit, remediation, rehearsal, governance approval and staged testnet rollout. No production or throughput claim is made.
+
+## Economic advisory stress report
+
+The existing private GET /v37/poes and signed-checkpoint preflight now include
+`economicAdvisory`. This is a read-only model, not an additional consensus,
+slashing or registration rule. Inactive PoES has no stress scenarios. Existing
+governed reward-lock, release, evidence review, slash and authorization rules
+remain unchanged; no mining or mandatory external stake has been introduced.
+
+The report counts active voting seats, quorum intersection and blocking seats,
+owner commitments, unresolved commitments, group concentration and minimum
+groups needed under declared commitments with unresolved seats assigned to the
+largest group. Banned, exited, missing and mismatched-key operators contribute
+zero to its modeled reserve. The model deliberately excludes currently mature
+lots and lots not wholly preceding the observed height. It can therefore be
+lower than the existing nominal risk report. Actual enforceable reserve may be
+even lower after further lot merges, releases, evidence delays or other events.
+All amounts are in MSL base units. Inputs are recorded state, not market prices.
+
+The advisory repeats the exact existing integer loss formula for five cases:
+governed parameters applied to conservative reserves; simultaneous 50% reduction
+of value and enforcement assumptions; that shock with doubled exposure
+(supply-capped); zero assumed value; and zero assumed enforcement. All five use
+the existing 5× exposure target. These are synthetic sensitivity scenarios, not
+forecast probabilities or independent evidence of economic security. Distinct
+owner commitments are not proof of independence; concentrated infrastructure
+or vote-miss correlations are warning signals, not proof of collusion. Never
+punish operators from these advisory results. Review evidence independently
+and adopt changed parameters only through the existing governed proposal and
+notice process. A below-target scenario is a release-readiness warning, not a
+new automatic consensus stop.
+
+To reproduce local checks, build the existing Go/Rust engine and run
+`go test -count=1 -v -run 'TestPoEconomic|TestPoRisk|TestPoGovernance|TestPoLedger|TestPoEvidence|TestPoExit|TestPoSignalsAndMigration|TestPoPolicyTransition|TestReview43' .`.
+The economic stress fixtures deliberately vary reported ownership and reserves;
+they are not accepted ledger states or tests of actual operators. Existing
+evidence, exit, ledger and governance tests exercise valid synthetic state.
+Production validation requires independent ownership and infrastructure
+review, actual reward and operating-cost observations, independently reviewed
+reserve enforceability, real hardware and network rehearsals.
+
+For local operator gate enforcement (not governance enforcement), run:
+
+```sh
+msl poes-economic-gate RECORD NETWORK PIN
+```
+
+The command verifies the signed historical checkpoint and pinned network and
+validator identities before evaluating the machine-readable
+`LocalEconomicGatePassed` and `LocalEconomicGateBlockers` fields. It exits
+nonzero if verification fails or any local prerequisite fails: inactive PoES,
+fewer than four seats, unknown ownership, potential group concentration at
+intersection/blocking, an unready active-roster operator, a below-floor reserve,
+nominal conservative loss below the target, or either finite shock below the
+target. Complete valuation or enforcement collapse is always a contingency
+warning for positive exposure, so an inherently impossible zero-value target is
+not a mandatory gate. A passing historical record is not proof of current
+liveness or safe production activation: `ExternalReviewRequired` is always true.
+
+Existing governance already rejects repeated owner commitments in policy
+proposals and requires signed delayed policy changes. Existing PoES risk logic
+checks nominal reserves, floor, banned/missing operators, recent missed votes
+and quorum when deciding whether to restrict risky transactions. It does not
+verify real owner independence or enforce this conservative-tranche stress
+model or the finite shock gate. This new gate is for the operator/release
+pipeline only; it changes none of the above consensus restrictions.

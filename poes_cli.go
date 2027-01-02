@@ -49,9 +49,9 @@ func poAlerts(rows []PoSignal) ([]PoAlert, error) {
 }
 func poCLI(args []string) {
 	switch args[1] {
-	case "poes-preflight":
+	case "poes-preflight", "poes-economic-gate":
 		if len(args) != 5 {
-			panic("poes-preflight RECORD NETWORK PIN")
+			panic("poes-preflight|poes-economic-gate RECORD NETWORK PIN")
 		}
 		var r Record111
 		must(read(args[2], &r))
@@ -60,6 +60,14 @@ func poCLI(args []string) {
 		}
 		if r.verify(args[3], args[4]) != nil {
 			must(errors.New("checkpoint, network or validator pin verification failed"))
+		}
+		if args[1] == "poes-economic-gate" {
+			gate := r.State.economicAdvisoryPo()
+			fmt.Println(string(enc(map[string]any{"network": r.State.Network, "height": r.State.Height, "historicalOnly": true, "economicAdvisory": gate})))
+			if !gate.LocalEconomicGatePassed {
+				must(errors.New("local economic prerequisites failed"))
+			}
+			return
 		}
 		a := audit111(r.State)
 		a["foundingDigest"] = hash(r.Founding)

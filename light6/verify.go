@@ -9,6 +9,7 @@ import (
 	ed "github.com/cometbft/cometbft/crypto/ed25519"
 	cjson "github.com/cometbft/cometbft/libs/json"
 	cm "github.com/cometbft/cometbft/types"
+	"reflect"
 	"time"
 )
 
@@ -73,6 +74,36 @@ func (t *Tree) Build() {
 	for i := 255; i > 0; i-- {
 		t.Nodes[i] = Pair(t.Nodes[2*i], t.Nodes[2*i+1])
 	}
+}
+
+// BuildFrom reuses only account-bucket hashes whose *complete* current rows
+// equal a previously built tree. It keeps the original MSL6 leaf/branch bytes,
+// including nil-versus-empty maps, and never mutates the prior tree.
+// The caller owns both trees; previous must have been fully built and remain
+// immutable. A nil previous is a cold build. Return the number of leaf hashes.
+func (t *Tree) BuildFrom(previous *Tree) int {
+	if previous == nil || previous == t {
+		t.Build()
+		return len(t.Buckets)
+	}
+	t.Nodes = previous.Nodes
+	var dirty [512]bool
+	changed := 0
+	for i, b := range t.Buckets {
+		if !reflect.DeepEqual(b, previous.Buckets[i]) {
+			j := 256 + i
+			t.Nodes[j] = Leaf(i, b)
+			dirty[j] = true
+			changed++
+		}
+	}
+	for i := 255; i > 0; i-- {
+		if dirty[2*i] || dirty[2*i+1] {
+			t.Nodes[i] = Pair(t.Nodes[2*i], t.Nodes[2*i+1])
+			dirty[i] = true
+		}
+	}
+	return changed
 }
 func (t *Tree) Path(id string) Proof {
 	i := Index(id)

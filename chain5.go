@@ -73,6 +73,8 @@ type Snapshot5 struct {
 	Limits    map[string]light6.Limit
 }
 type App5 struct {
+	// Ephemeral cache, owned by mu. No consensus fields or on-disk format change.
+	finalizeTree *light6.Tree
 	pool         pool39
 	included39   [][32]byte
 	detector     detector38
@@ -420,7 +422,9 @@ func (a *App5) FinalizeBlock(_ context.Context, r *ab.RequestFinalizeBlock) (*ab
 	s.Height = r.Height
 	a.included39 = ids
 	a.pending = s
-	out.AppHash = digest5(s)
+	meta, tree := commitmentFrom(s, a.finalizeTree)
+	a.finalizeTree = tree
+	out.AppHash = light6.Root(meta, tree.Nodes[1])
 	return out, nil
 }
 func (a *App5) Commit(context.Context, *ab.RequestCommit) (*ab.ResponseCommit, error) {

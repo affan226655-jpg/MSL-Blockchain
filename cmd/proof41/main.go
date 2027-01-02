@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"msl.local/executor/internal/admission"
 	"msl.local/executor/light6"
 	"net"
 	"net/http"
@@ -227,6 +228,7 @@ func main() {
 			time.Sleep(3 * time.Second)
 		}
 	}()
-	srv := http.Server{Addr: s.Listen, Handler: s, ReadTimeout: 5 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192}
-	log.Fatal(srv.ListenAndServe())
+	h := admission.Wrap(s, admission.Limits{Concurrent: 16, Burst: 64, PerSecond: 64}, "", admission.Limits{})
+	srv := http.Server{Addr: s.Listen, Handler: h, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192}
+	log.Fatal(admission.ListenAndServe(&srv, 64))
 }

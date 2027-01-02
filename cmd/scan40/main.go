@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"msl.local/executor/internal/admission"
 	sc "msl.local/executor/scan40"
 	"net"
 	"net/http"
@@ -370,6 +371,7 @@ func main() {
 			s.refresh()
 		}
 	}()
-	srv := http.Server{Addr: os.Args[3], Handler: s, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
-	log.Fatal(srv.ListenAndServe())
+	h := admission.Wrap(s, admission.Limits{Concurrent: 48, Burst: 128, PerSecond: 160}, "/v1/events", admission.Limits{Concurrent: 16, Burst: 16, PerSecond: 8})
+	srv := http.Server{Addr: os.Args[3], Handler: h, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
+	log.Fatal(admission.ListenAndServe(&srv, 128))
 }
