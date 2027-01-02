@@ -246,7 +246,7 @@ func main() {
 		attestCLI12(os.Args)
 	case "mirror12":
 		mirrorCLI12(dir)
-	case "replicate-shards12", "verify-replicas12":
+	case "replicate-shards12", "verify-replicas12", "replicate-delta12":
 		must(replicaCLI12(os.Args))
 	case "network-info":
 		fmt.Println(string(enc(networkIdentity(Snapshot5{Network: load5(dir).net()}))))

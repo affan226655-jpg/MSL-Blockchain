@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -199,7 +200,67 @@ func readReplicas12(m replicaManifest12, c replicaConfig12, expectedHeight int64
 	}
 	return r, nil
 }
+
+// advanceReplicas12 publishes a NEW immutable manifest. The caller must pin
+// the trusted base externally; the target signature is verified using the same
+// independently pinned validator set. No validator or consensus state is written.
+func advanceReplicas12(base replicaManifest12, old, target replicaConfig12, h int64, root string, u update12, output string) error {
+	if old.Network != target.Network || old.Pin != target.Pin {
+		return denied
+	}
+	// Refuse replacing a manifest, even if it describes the same state.
+	if _, e := os.Lstat(output); !os.IsNotExist(e) {
+		return denied
+	}
+	from, e := readReplicas12(base, old, h, root)
+	if e != nil {
+		return e
+	}
+	to, e := u.verified(from, config12{Network: old.Network, Pin: old.Pin})
+	if e != nil || to.State.Height <= from.State.Height {
+		return denied
+	}
+	// Require the canonical patch emitted by delta12. This rejects redundant,
+	// conflicting or duplicated removal entries even when the final root matches.
+	var canonical Delta11
+	if u.Full {
+		canonical = Delta11{Base: root, From: h, State: to.State}
+	} else {
+		canonical = delta11(from.State, to.State)
+	}
+	if !bytes.Equal(enc(canonical), enc(u.Patch)) {
+		return denied
+	}
+	// Content-addressed writes already reuse every present, verified partition,
+	// repair absent copies from the authenticated target, fail on conflicting
+	// copies, and publish only after reconstructing the full signed target.
+	return writeReplicas12(to, target, output)
+}
+
 func replicaCLI12(args []string) error {
+	if args[1] == "replicate-delta12" {
+		if len(args) != 9 {
+			return fmt.Errorf("replicate-delta12 OLD_MANIFEST OLD_CONFIG OLD_HEIGHT OLD_ROOT SIGNED_UPDATE TARGET_CONFIG NEW_MANIFEST")
+		}
+		var base replicaManifest12
+		var old, target replicaConfig12
+		var update update12
+		for _, in := range []struct {
+			path string
+			to   any
+		}{{args[2], &base}, {args[3], &old}, {args[6], &update}, {args[7], &target}} {
+			budget := int64(max9)
+			if e := replicaRead12(in.path, in.to, &budget); e != nil {
+				return e
+			}
+		}
+		h, e := strconv.ParseInt(args[4], 10, 64)
+		if e != nil {
+			return e
+		}
+		return advanceReplicas12(base, old, target, h, args[5], update, args[8])
+	}
+
 	if args[1] == "replicate-shards12" {
 		if len(args) != 5 {
 			return fmt.Errorf("replicate-shards12 SIGNED_RECORD CONFIG NEW_MANIFEST")
