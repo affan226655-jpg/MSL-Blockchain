@@ -1,0 +1,8 @@
+{
+  "Network": "REPLACE_WITH_VERIFIED_TESTNET_NETWORK_HASH",
+  "Pin": "REPLACE_WITH_VERIFIED_TESTNET_VALIDATOR_FINGERPRINT",
+  "Listen": "127.0.0.1:9710",
+  "ProofOrigin": "http://127.0.0.1:9702",
+  "SubmitOrigin": "http://127.0.0.1:9703",
+  "IdentityOrigin": "http://127.0.0.1:38183"
+}

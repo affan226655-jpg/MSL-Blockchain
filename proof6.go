@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	bolt "go.etcd.io/bbolt"
 	"io"
 	"msl.local/executor/light6"
 	"net/http"
@@ -112,20 +111,6 @@ func pin6(f Founding) string {
 	}
 	return hex.EncodeToString(light6.Set(keys).Hash())
 }
-func compressed(s Snapshot5) ([]byte, error) {
-	var b bytes.Buffer
-	z, e := gzip.NewWriterLevel(&b, gzip.BestSpeed)
-	if e != nil {
-		return nil, e
-	}
-	if e = json.NewEncoder(z).Encode(s); e != nil {
-		return nil, e
-	}
-	if e = z.Close(); e != nil {
-		return nil, e
-	}
-	return b.Bytes(), nil
-}
 func inflate6(raw []byte, s *Snapshot5) error {
 	if bytes.HasPrefix(raw, []byte("MS9Z")) {
 		return decode9(raw, s)
@@ -144,49 +129,6 @@ func inflate6(raw []byte, s *Snapshot5) error {
 
 var bucket6 = []byte("MSL6")
 
-func (a *App5) save6(s Snapshot5) error {
-	raw, e := compressed(s)
-	if e != nil {
-		return e
-	}
-	digest := digest5(s)
-	if e = a.db.Update(func(tx *bolt.Tx) error {
-		b, e := tx.CreateBucketIfNotExists(bucket6)
-		if e != nil {
-			return e
-		}
-		for _, key := range []string{"state", "mirror"} {
-			if e = b.Put([]byte(key), raw); e != nil {
-				return e
-			}
-		}
-		return b.Put([]byte("root"), digest)
-	}); e != nil {
-		return e
-	}
-	return nil
-}
-func (a *App5) load6() error {
-	return a.db.Update(func(tx *bolt.Tx) error {
-		b := tx.Bucket(bucket6)
-		if b == nil {
-			return nil
-		}
-		for _, key := range []string{"state", "mirror"} {
-			var s Snapshot5
-			raw := b.Get([]byte(key))
-			if inflate6(raw, &s) != nil || !valid8(s) || s.Network != a.state.Network || !roster5(s.Members) || !bytes.Equal(digest5(s), b.Get([]byte("root"))) {
-				continue
-			}
-			a.state = s
-			if key == "mirror" {
-				return b.Put([]byte("state"), bytes.Clone(raw))
-			}
-			return nil
-		}
-		return denied
-	})
-}
 func archive6(dir string, s Snapshot5) error {
 	key := os.Getenv("MSL_BACKUP_KEY")
 	if key == "" {
