@@ -29,6 +29,7 @@ const (
 )
 
 type PoPolicy struct {
+	Wallet22                  bool         `json:",omitempty"` // opt-in basic wallet identity and P2P on unified networks
 	Native58                  bool         `json:",omitempty"`
 	Dynamic58                 bool         `json:",omitempty"`
 	VM50                      bool         `json:",omitempty"`
@@ -126,6 +127,9 @@ func (s Snapshot5) proposePo(p PoProposal) (Snapshot5, *ab.ValidatorUpdate, erro
 	old := s.PoES
 	if old == nil {
 		old = &PoState{Operators: map[string]*PoOperator{}, Cases: map[string]PoCase{}}
+	}
+	if old.Policy.Wallet22 && !p.Policy.Wallet22 {
+		return bad() // activated wallet identities must not disappear on a policy update
 	}
 	if old.Policy.Reviewers != nil && p.Policy.Reviewers == nil {
 		return bad()

@@ -131,9 +131,20 @@ func (s *Snapshot5) receipt22(h int64, from, to string, amount, fee uint64, ref 
 	p.ID = hash([]any{"MSL22/receipt", s.Network, p, ref})
 	s.History = append(slices.Clone(s.History[max(0, len(s.History)-999):]), p)
 }
+
+// The legacy deployment remains compatible. New unified networks must opt in
+// through the committed, quorum-approved policy; a process flag or client
+// request cannot enable a consensus feature. Only the tested basic wallet
+// identity/payment operations are enabled by this opt-in.
+func (s Snapshot5) wallet22Active() bool {
+	return s.Plan != nil && (s.Network == network15 || s.poLive() && s.PoES.Policy.Wallet22)
+}
+func (s Snapshot5) wallet22Kind(kind string) bool {
+	return s.wallet22Active() && (s.Network == network15 || kind == "register" || kind == "pay")
+}
 func (s Snapshot5) apply22(m Item5, h int64) (Snapshot5, error) {
 	old := s
-	if s.Network != network15 || s.Plan == nil || m.Transfer == nil || m.Pay != nil || m.Change != nil || m.Budget != nil || m.Pulse != nil || m.Enroll != "" || m.Bind != "" || m.CoSig != "" || m.Release != "" || len(m.CoKey) > 0 {
+	if m.P2P == nil || !s.wallet22Kind(m.P2P.Kind) || m.Transfer == nil || m.Pay != nil || m.Change != nil || m.Budget != nil || m.Pulse != nil || m.Enroll != "" || m.Bind != "" || m.CoSig != "" || m.Release != "" || len(m.CoKey) > 0 {
 		return old, denied
 	}
 	a, t := *m.P2P, *m.Transfer
@@ -416,7 +427,7 @@ func (a *App5) http22(w http.ResponseWriter, r *http.Request) bool {
 	s := a.view11()
 	q := r.URL.Query()
 	id := q.Get("id")
-	if s.Network != network15 {
+	if s.Network != network15 && (!s.wallet22Active() || r.URL.Path != "/v22/resolve" && r.URL.Path != "/v22/risk") {
 		w.WriteHeader(404)
 		return true
 	}
