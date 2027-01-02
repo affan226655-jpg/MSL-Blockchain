@@ -75,17 +75,24 @@ func load() {
 		sponsors = append(sponsors, sponsor{k, "p5" + base64.RawURLEncoding.EncodeToString(h[:]), pub})
 	}
 }
-func proof(a string) (light6.Proof, bool) {
+
+// Each node must independently prove the pinned testnet before its data
+// is returned or a signed transfer can be forwarded.
+func verifiedAt(port int, a string) (light6.Proof, []byte, bool) {
 	var p light6.Proof
+	if !addr(a) || !get(port, "/v6/proof?id="+url.QueryEscape(a), &p) {
+		return p, nil, false
+	}
+	derived, e := p.Verify(netID, pin, a, 1, time.Now())
+	return p, derived, e == nil
+}
+func proof(a string) (light6.Proof, bool) {
 	for _, port := range []int{38183, 38143, 38103} {
-		p = light6.Proof{}
-		if get(port, "/v6/proof?id="+a, &p) {
-			if _, e := p.Verify(netID, pin, a, 1, time.Now()); e == nil {
-				return p, true
-			}
+		if p, _, ok := verifiedAt(port, a); ok {
+			return p, true
 		}
 	}
-	return p, false
+	return light6.Proof{}, false
 }
 
 type claim struct {
@@ -114,6 +121,19 @@ func save() error {
 	return os.Rename("claims.tmp", "claims.json")
 }
 func submit(body []byte) (int, string) {
+	var tx struct {
+		Transfer struct {
+			From      string
+			Signature string
+		}
+	}
+	if len(body) > 24000 || json.Unmarshal(body, &tx) != nil || !addr(tx.Transfer.From) || tx.Transfer.Signature == "" {
+		return 400, `{"error":"Signed payments only"}`
+	}
+	if _, _, ok := verifiedAt(38103, tx.Transfer.From); !ok {
+		return 503, `{"error":"Pinned testnet proof unavailable; no transfer forwarded"}`
+	}
+
 	res, e := local.Post("http://127.0.0.1:38103/v5/submit", "application/json", bytes.NewReader(body))
 	if e != nil {
 		return 503, "{}"
@@ -274,11 +294,45 @@ func handle(j job) result {
 		}
 		v.Status = 503
 		for _, port := range []int{38183, 38143, 38103} {
-			var raw json.RawMessage
-			if get(port, path, &raw) && len(raw) < 500000 {
-				v.Status = 200
-				v.Body = string(raw)
-				break
+			switch t.Path {
+			case "/v6/proof", "/v5/account":
+				p, derived, ok := verifiedAt(port, t.ID)
+				if !ok {
+					continue
+				}
+				raw := derived
+				if t.Path == "/v6/proof" {
+					raw = encode(p)
+				}
+				if len(raw) >= 500000 {
+					continue
+				}
+				v.Status, v.Body = 200, string(raw)
+				return v
+			case "/v22/resolve":
+				var r struct{ Address, Network string }
+				if !get(port, path, &r) || r.Network != netID || !addr(r.Address) {
+					continue
+				}
+				p, _, ok := verifiedAt(port, r.Address)
+				if !ok {
+					continue
+				}
+				var person struct{ Name, Number string }
+				if json.Unmarshal(p.Rows[r.Address].Person, &person) != nil || (person.Name != t.ID && person.Number != t.ID) {
+					continue
+				}
+				v.Status, v.Body = 200, string(encode(map[string]string{"address": r.Address, "network": netID}))
+				return v
+			case "/v22/risk":
+				if _, _, ok := verifiedAt(port, t.ID); !ok {
+					continue
+				}
+				var raw json.RawMessage
+				if get(port, path, &raw) && len(raw) < 500000 {
+					v.Status, v.Body = 200, string(raw)
+					return v
+				}
 			}
 		}
 	}
@@ -398,7 +452,70 @@ func pulse() (any, int64) {
 	}
 	return map[string]any{"network": netID, "pin": pin, "height": s.Height, "blocks": blocks, "payments": transfers, "nodes": nodes, "fee": p.Meta.Fee, "tps": tps, "cap": s.Cap, "liquid": s.Liquid}, s.Height
 }
+
+// A read-only readiness check: no relay token, sponsor key, faucet,
+// transaction submission, or node modification is needed.
+func checkReadiness() bool {
+	address := "p5" + strings.Repeat("A", 43)
+	ready := false
+	for _, port := range []int{38183, 38143, 38103} {
+		p, _, ok := verifiedAt(port, address)
+		if ok {
+			fmt.Printf("Local port %d: verified pinned testnet at block %d\n", port, p.Meta.Height)
+		} else {
+			fmt.Printf("Local port %d: no valid pinned proof\n", port)
+		}
+		if port == 38103 {
+			ready = ok
+		}
+	}
+	var state struct {
+		Network, Pin string
+		Live         bool
+		Height       int64
+	}
+	res, e := remote.Get(site + "/status")
+	public := false
+	if e == nil {
+		defer res.Body.Close()
+		if res.StatusCode == 200 && json.NewDecoder(io.LimitReader(res.Body, 2<<20)).Decode(&state) == nil && state.Network == netID && state.Pin == pin {
+			public = state.Live
+			fmt.Printf("Public gateway: live=%t, reported height=%d\n", public, state.Height)
+		} else {
+			fmt.Println("Public gateway: unavailable or wrong identity")
+		}
+	} else {
+		fmt.Println("Public gateway: unavailable")
+	}
+	if !public {
+		return false
+	}
+	proofResponse, e := remote.Get(site + "/v6/proof?id=" + url.QueryEscape(address))
+	if e != nil {
+		fmt.Println("Public proof unavailable")
+		return false
+	}
+	defer proofResponse.Body.Close()
+	var p light6.Proof
+	if proofResponse.StatusCode != 200 || json.NewDecoder(io.LimitReader(proofResponse.Body, 4<<20)).Decode(&p) != nil {
+		fmt.Println("Public proof unavailable")
+		return false
+	}
+	if _, e = p.Verify(netID, pin, address, 1, time.Now()); e != nil {
+		fmt.Println("Public proof rejected")
+		return false
+	}
+	fmt.Printf("Public HTTPS proof verified at block %d\n", p.Meta.Height)
+	return ready
+}
+
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--check" {
+		if !checkReadiness() {
+			os.Exit(2)
+		}
+		return
+	}
 	lock, e := os.OpenFile("relay.lock", os.O_CREATE|os.O_RDWR, 0600)
 	if e != nil || syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
 		return
