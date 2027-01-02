@@ -46,7 +46,7 @@ func (s *service) claim(ctx context.Context) ([]reconcileJob, error) {
 	}
 	return jobs, rows.Err()
 }
-func (s *service) finish(ctx context.Context, j reconcileJob, done bool, problem error) error {
+func (s *service) finish(ctx context.Context, j reconcileJob, done bool, slow bool, problem error) error {
 	if problem != nil {
 		// Generic error; don't leak node responses or credential details.
 		_, e := s.db.ExecContext(ctx, `UPDATE reconcile_jobs SET attempts=LEAST(attempts+1,10),due_at=now()+make_interval(secs=>LEAST(60,power(2,LEAST(attempts+1,6))::integer)),lease_token=NULL,lease_until=NULL,last_error='fresh verification unavailable' WHERE invoice_id=$1 AND lease_token=$2`, j.InvoiceID, j.Token)
@@ -56,7 +56,11 @@ func (s *service) finish(ctx context.Context, j reconcileJob, done bool, problem
 		_, e := s.db.ExecContext(ctx, "DELETE FROM reconcile_jobs WHERE invoice_id=$1 AND lease_token=$2", j.InvoiceID, j.Token)
 		return e
 	}
-	_, e := s.db.ExecContext(ctx, `UPDATE reconcile_jobs SET attempts=0,due_at=now()+interval '5 seconds',lease_token=NULL,lease_until=NULL,last_error=NULL WHERE invoice_id=$1 AND lease_token=$2`, j.InvoiceID, j.Token)
+	delay := 5
+	if slow {
+		delay = 30
+	}
+	_, e := s.db.ExecContext(ctx, `UPDATE reconcile_jobs SET attempts=0,due_at=now()+make_interval(secs=>$3),lease_token=NULL,lease_until=NULL,last_error=NULL WHERE invoice_id=$1 AND lease_token=$2`, j.InvoiceID, j.Token, delay)
 	return e
 }
 
@@ -122,16 +126,23 @@ func (s *service) runOnce(ctx context.Context) error {
 			proofs[j.Merchant] = x
 		}
 		var i invoice
-		var activeRefund bool
-		problem := x.err
+		var activeRefund, unresolved bool
+		p, problem := x.proof, x.err
 		if problem == nil {
-			i, problem = s.reconcile(ctx, j.InvoiceID, x.proof)
+			p, problem = s.recoverArchived(ctx, s.archive, j.InvoiceID, p)
 		}
 		if problem == nil {
-			activeRefund, problem = s.reconcileRefund(ctx, i, x.proof)
+			i, problem = s.reconcile(ctx, j.InvoiceID, p)
 		}
-		done := problem == nil && !activeRefund && x.proof.Height > i.Expiry
-		if e = s.finish(ctx, j, done, problem); e != nil {
+		if problem == nil {
+			activeRefund, problem = s.reconcileRefund(ctx, i, p)
+		}
+		if problem == nil {
+			unresolved, problem = s.receiptWorkPending(ctx, j.InvoiceID)
+		}
+		done := problem == nil && !activeRefund && !unresolved && p.Height >= i.Expiry
+		slow := problem == nil && p.Height >= i.Expiry && s.archive == nil
+		if e = s.finish(ctx, j, done, slow, problem); e != nil {
 			return e
 		}
 	}
@@ -182,8 +193,9 @@ func (s *service) invoiceStatus(w http.ResponseWriter, r *http.Request, wallet, 
 	}
 	stale := !checked.Valid || time.Since(checked.Time) > 90*time.Second || syncErr.Valid
 	v := invoiceJSON(i, s.network)
-	if stale || h > i.Expiry {
+	if stale || h >= i.Expiry {
 		v["qr"] = ""
+		v["checkout_qr"] = ""
 		v["payment_link"] = ""
 	}
 	v["last_verified_height"] = h
@@ -193,6 +205,13 @@ func (s *service) invoiceStatus(w http.ResponseWriter, r *http.Request, wallet, 
 	if checked.Valid {
 		v["checked_at"] = checked.Time.UTC()
 	}
+	var historical, late bool
+	if e = tx.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM receipt_archive_evidence WHERE invoice_id=$1),EXISTS(SELECT 1 FROM receipt_quarantine WHERE invoice_id=$1)", id).Scan(&historical, &late); e != nil {
+		fail(w, 503, "status unavailable")
+		return
+	}
+	v["archived_evidence"] = historical
+	v["late_review"] = late
 	v["sync_status"] = "verified"
 	if stale {
 		v["sync_status"] = "pending_fresh_proof"

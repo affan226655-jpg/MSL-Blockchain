@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"msl.local/executor/light6"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -81,9 +82,10 @@ func TestProtocol(t *testing.T) {
 
 type countedChain struct {
 	chain
-	count   atomic.Int32
-	proofs  atomic.Int32
-	offline atomic.Bool
+	count         atomic.Int32
+	proofs        atomic.Int32
+	offline       atomic.Bool
+	hiddenReceipt atomic.Value
 }
 
 func (c *countedChain) Proof(ctx context.Context, wallet string, height int64) (proofState, error) {
@@ -91,7 +93,21 @@ func (c *countedChain) Proof(ctx context.Context, wallet string, height int64) (
 	if c.offline.Load() {
 		return proofState{}, errors.New("simulated transport interruption")
 	}
-	return c.chain.Proof(ctx, wallet, height)
+	p, e := c.chain.Proof(ctx, wallet, height)
+	if e == nil {
+		if raw := c.hiddenReceipt.Load(); raw != nil {
+			if id, ok := raw.(string); ok && id != "" {
+				var kept []light6.Payment
+				for _, v := range p.History {
+					if v.ID != id {
+						kept = append(kept, v)
+					}
+				}
+				p.History = kept
+			}
+		}
+	}
+	return p, e
 }
 
 func (c *countedChain) Submit(ctx context.Context, p packet) (int, error) {
@@ -170,8 +186,9 @@ func makeTransfer(t *testing.T, k *ecdsa.PrivateKey, a, b, network, value string
 func TestPaymentAPIIsolated(t *testing.T) {
 	dsn := os.Getenv("MSL_PAYMENT_QA_DSN")
 	core := os.Getenv("MSL_PAYMENT_QA_CORE")
-	if dsn == "" || core == "" {
-		t.Skip("requires disposable PostgreSQL and lab core")
+	governance := os.Getenv("MSL_PAYMENT_QA_GOVERNANCE")
+	if dsn == "" || core == "" || governance == "" {
+		t.Skip("requires disposable PostgreSQL, lab core and test-only governance helper")
 	}
 	if !strings.Contains(dsn, "host=127.0.0.1") || !strings.Contains(dsn, "user=mslqa") {
 		t.Fatal("require disposable loopback QA database")
@@ -247,7 +264,11 @@ func TestPaymentAPIIsolated(t *testing.T) {
 		t.Fatal("database network binding absent")
 	}
 	cc := &countedChain{chain: c}
-	s := &service{db: db, chain: cc, network: network, pin: pin}
+	archive, e := openReceiptArchive(network, pin, "http://127.0.0.1:38601")
+	if e != nil {
+		t.Fatal(e)
+	}
+	s := &service{db: db, chain: cc, network: network, pin: pin, archive: archive}
 	api := httptest.NewServer(s)
 	defer api.Close()
 	pre, e := http.NewRequest("OPTIONS", api.URL+"/v1/payments/submit", nil)
@@ -274,9 +295,53 @@ func TestPaymentAPIIsolated(t *testing.T) {
 	request(t, api.URL, "GET", "/v1/wallet/balance", "", "", nil, 401)
 	request(t, api.URL, "POST", "/v1/merchants", tm, "", map[string]string{"Name": "QA merchant"}, 200)
 	invoiceBody := map[string]any{"Payer": b, "Reference": "ORDER001", "Amount": "100000000", "TTL": 150}
+	// The ordinary legacy chain cannot enforce a signed invoice deadline.
+	request(t, api.URL, "POST", "/v1/invoices", tm, "", invoiceBody, 409)
+	before, e := c.Proof(context.Background(), m, 1)
+	if e != nil || before.Adaptive {
+		t.Fatal("expected inactive capacity policy")
+	}
+	if e = os.WriteFile(filepath.Join(root, "disposable-payment-qa.txt"), []byte(network), 0600); e != nil {
+		t.Fatal(e)
+	}
+	binary, e := os.ReadFile(filepath.Join(core, "msl"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	signCmd := exec.Command(governance, "-test.run", "^TestQAPaymentCapacityProposal$")
+	signCmd.Env = append(append([]string{}, env...), "MSL_QA_CAPACITY_NODES="+filepath.Join(root, "nodes"), "MSL_QA_CAPACITY_NETWORK="+network, "MSL_QA_CAPACITY_HEIGHT="+fmt.Sprint(before.Height), "MSL_QA_CAPACITY_EPOCH="+fmt.Sprint(before.Epoch), "MSL_QA_CAPACITY_CODEHASH="+hash(binary))
+	if out, e := signCmd.CombinedOutput(); e != nil {
+		t.Fatalf("disposable policy helper: %s %v", out, e)
+	}
+	proposal, e := os.ReadFile(filepath.Join(root, "capacity-proposal.json"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	req, e := http.NewRequest("POST", origin+"/v5/submit", bytes.NewReader(proposal))
+	if e != nil {
+		t.Fatal(e)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, e = http.DefaultClient.Do(req)
+	if e != nil || res.StatusCode != 202 {
+		t.Fatal("governed capacity policy submission rejected", e)
+	}
+	res.Body.Close()
+	end := time.Now().Add(240 * time.Second)
+	for {
+		p, e := c.Proof(context.Background(), m, 1)
+		if e == nil && p.Adaptive {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("quorum-governed capacity activation timed out")
+		}
+		time.Sleep(700 * time.Millisecond)
+	}
+	t.Log("legacy API checkout fail-closed; existing signed governance activated capacity only in disposable QA chain")
 	inv := request(t, api.URL, "POST", "/v1/invoices", tm, "", invoiceBody, 201)
 	id := inv["id"].(string)
-	if !strings.Contains(inv["qr"].(string), b) || !strings.HasPrefix(inv["payment_link"].(string), "mslpay://request?code=") {
+	if !strings.HasPrefix(inv["qr"].(string), "mslapi648:") || !strings.Contains(inv["qr"].(string), b) || !strings.HasPrefix(inv["payment_link"].(string), "mslpay://request?code=") {
 		t.Fatal("unbound QR")
 	}
 	again := request(t, api.URL, "POST", "/v1/invoices", tm, "", invoiceBody, 200)
@@ -291,6 +356,22 @@ func TestPaymentAPIIsolated(t *testing.T) {
 		t.Fatal(e)
 	}
 	tr := makeTransfer(t, kB, b, m, network, "100000000", p)
+	invoiceEnd := int64(inv["expiry_height"].(float64))
+	if tr.Window == nil {
+		t.Fatal("signed deadline absent")
+	}
+	// A malicious or buggy client proposing a valid chain window after the
+	// invoice deadline must be rejected before any broadcast reservation.
+	wrong := tr
+	wc := *tr.Window
+	wrong.Window = &wc
+	wrong.Window.Until = invoiceEnd + 1
+	wrong.Signature = sign(t, kB, wrong.message(network))
+	request(t, api.URL, "POST", "/v1/payments/submit", tb, "latewindow", map[string]any{"InvoiceID": id, "Transfer": wrong}, 400)
+	if tr.Window.Until > invoiceEnd {
+		tr.Window.Until = invoiceEnd
+		tr.Signature = sign(t, kB, tr.message(network))
+	}
 	pay := map[string]any{"InvoiceID": id, "Transfer": tr}
 	request(t, api.URL, "POST", "/v1/payments/submit", tm, "bad-owner", pay, 404)
 	result := request(t, api.URL, "POST", "/v1/payments/submit", tb, "payment001", pay, 202)
@@ -305,6 +386,35 @@ func TestPaymentAPIIsolated(t *testing.T) {
 	if cc.count.Load() != 1 {
 		t.Fatal("duplicate forwarded")
 	}
+	// Verify direct real Comet block+result proof, then simulate pruning from
+	// recent account history so the worker must recover it independently.
+	actualID := result["receipt_id"].(string)
+	var actualHeader int64
+	await(t, "actual signed receipt for archive", func() bool {
+		pp, e := c.Proof(context.Background(), m, 1)
+		if e != nil {
+			return false
+		}
+		for _, r := range pp.History {
+			if r.ID == actualID {
+				actualHeader = r.Height
+				return pp.Height >= r.Height
+			}
+		}
+		return false
+	})
+	tip, e := c.Proof(context.Background(), m, 1)
+	if e != nil {
+		t.Fatal(e)
+	}
+	archived, _, e := archive.block(context.Background(), actualHeader, actualID, "", tip.Root, tip.Height)
+	if e != nil || archived == nil {
+		t.Fatal("actual committed result proof unavailable", e)
+	}
+	if r, e := archived.verify(network, pin, tip.Height); e != nil || r.ID != actualID {
+		t.Fatal("actual archive result mismatch", e)
+	}
+	cc.hiddenReceipt.Store(actualID)
 	// Cached GET must not call a node, and must not mark paid just from broadcast.
 	beforeProofCalls := cc.proofs.Load()
 	pending := request(t, api.URL, "GET", "/v1/invoices/"+id+"/status", tm, "", nil, 200)
@@ -317,7 +427,7 @@ func TestPaymentAPIIsolated(t *testing.T) {
 		t.Fatal(e)
 	}
 	api.Close()
-	s = &service{db: db, chain: cc, network: network, pin: pin}
+	s = &service{db: db, chain: cc, network: network, pin: pin, archive: archive}
 	api = httptest.NewServer(s)
 	defer api.Close()
 	cc.offline.Store(true)
@@ -347,6 +457,13 @@ func TestPaymentAPIIsolated(t *testing.T) {
 	if cc.count.Load() != 1 {
 		t.Fatal("recovery resubmitted payment")
 	}
+	ev := request(t, api.URL, "GET", "/v1/invoices/"+id+"/evidence", tm, "", nil, 200)
+	if ev["receipt_id"] != actualID || ev["late"] != false {
+		t.Fatal("archive recovery evidence not exposed")
+	}
+	cc.hiddenReceipt.Store("")
+	t.Log("actual signed Comet block and execution-result proof recovered simulated-pruned exact receipt")
+
 	t.Log("automatic confirmation recovered persisted job after restart, offline held pending, UI cache performed no proof request")
 
 	request(t, api.URL, "POST", "/v1/refunds/request", tm, "", map[string]string{"InvoiceID": id}, 201)

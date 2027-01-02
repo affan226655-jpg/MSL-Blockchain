@@ -109,6 +109,7 @@ func (t transfer) message(network string) []byte {
 }
 
 type proofState struct {
+	Epoch                   int
 	Net, Root, Balance, Fee string
 	Height                  int64
 	Nonce                   uint64
@@ -127,13 +128,22 @@ func validTransfer(t transfer, s proofState, network, wallet, to, value string) 
 	if t.Window != nil {
 		w := t.Window
 		cap, ok := amount(w.MaxFee)
-		if !s.Adaptive || !ok || w.Chain != numericID || w.From > s.Height+1 || w.Until < s.Height+1 || w.From < 1 || w.Until-w.From > 100 || cap < f || cap > 1000000 {
+		if !s.Adaptive || !ok || w.Chain != numericID || w.From > s.Height+1 || w.Until < s.Height+1 || w.From < 1 || w.Until-w.From >= 100 || cap < f || cap > 1000000 {
 			return false
 		}
 	} else if s.Adaptive {
 		return false
 	}
 	return verifySig(t.From, t.Ed, t.Signature, t.message(network))
+}
+
+// API invoices must be bound to a signed chain-enforced deadline. The
+// legacy plain transfer format cannot guarantee this, so fail closed.
+func invoiceDeadlineOK(t transfer, s proofState, start, end int64) bool {
+	w := t.Window
+	return s.Adaptive && w != nil && start > 0 && end > start && s.Height >= start && s.Height < end &&
+		w.From > start && w.From <= s.Height+1 && w.Until >= s.Height+1 && w.Until <= end &&
+		w.Until-w.From >= 0 && w.Until-w.From < 100
 }
 
 type chain interface {

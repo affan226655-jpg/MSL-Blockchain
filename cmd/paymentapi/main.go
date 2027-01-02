@@ -25,6 +25,7 @@ var schema string
 
 type config struct{ Network, Pin, Listen, ProofOrigin, SubmitOrigin, IdentityOrigin string }
 type service struct {
+	archive      *receiptArchive
 	webhooks     *webhookWorker
 	db           *sql.DB
 	chain        chain
@@ -49,6 +50,10 @@ func initialize(db *sql.DB, network, pin string) error {
 	if _, e = tx.Exec(automaticSchema); e != nil {
 		return e
 	}
+	if _, e = tx.Exec(receiptArchiveSchema); e != nil {
+		return e
+	}
+
 	if _, e = tx.Exec(webhookSchema); e != nil {
 		return e
 	}
@@ -93,7 +98,12 @@ func main() {
 	if e = initialize(db, cfg.Network, cfg.Pin); e != nil {
 		log.Fatal("database initialization or network binding failed")
 	}
+	archive, e := openReceiptArchive(cfg.Network, cfg.Pin, os.Getenv("MSL_PAYMENT_ARCHIVE_RPC"))
+	if e != nil {
+		log.Fatal("invalid pinned archive configuration")
+	}
 	s := &service{db: db, chain: c, network: cfg.Network, pin: cfg.Pin, limits: map[string]counter{}}
+	s.archive = archive
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -172,7 +182,7 @@ func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 65536)
-	if r.URL.RawQuery != "" && r.URL.Path != "/v1/identity/resolve" && r.URL.Path != "/v1/reports/sales" {
+	if r.URL.RawQuery != "" && r.URL.Path != "/v1/identity/resolve" && r.URL.Path != "/v1/reports/sales" && !(strings.HasPrefix(r.URL.Path, "/v1/invoices/") && strings.HasSuffix(r.URL.Path, "/evidence")) {
 		fail(w, 400, "unexpected query")
 		return
 	}
@@ -216,6 +226,8 @@ func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.merchant(w, r, wallet)
 	case r.Method == "POST" && r.URL.Path == "/v1/invoices":
 		s.createInvoice(w, r, wallet)
+	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/invoices/") && strings.HasSuffix(r.URL.Path, "/evidence"):
+		s.receiptEvidence(w, r, wallet, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/invoices/"), "/evidence"))
 	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/invoices/") && strings.HasSuffix(r.URL.Path, "/status"):
 		s.invoiceStatus(w, r, wallet, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/invoices/"), "/status"))
 	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/payments/") && strings.HasSuffix(r.URL.Path, "/status"):
@@ -398,11 +410,11 @@ func invoiceJSON(i invoice, network string) map[string]any {
 	// The existing scan format binds payer, amount, block range, network and merchant.
 	qr := ""
 	if i.Status == "pending" {
-		qr = fmt.Sprintf("msl24:%s:%s:%s:%s:%s:%d:%d", network, i.ID, i.Merchant, i.Payer, i.Amount, i.Start, i.Expiry)
+		qr = fmt.Sprintf("mslapi648:%s:%s:%s:%s:%s:%d:%d", network, i.ID, i.Merchant, i.Payer, i.Amount, i.Start, i.Expiry)
 	}
 	link := ""
 	if qr != "" {
 		link = "mslpay://request?code=" + url.QueryEscape(qr)
 	}
-	return map[string]any{"id": i.ID, "merchant": i.Merchant, "payer": i.Payer, "reference": i.Reference, "amount": i.Amount, "status": i.Status, "receipt_id": i.ReceiptID, "start_height": i.Start, "expiry_height": i.Expiry, "asset": "MSL", "network": network, "qr": qr, "payment_link": link, "mode": "testnet"}
+	return map[string]any{"id": i.ID, "merchant": i.Merchant, "payer": i.Payer, "reference": i.Reference, "amount": i.Amount, "status": i.Status, "receipt_id": i.ReceiptID, "start_height": i.Start, "expiry_height": i.Expiry, "asset": "MSL", "network": network, "qr": qr, "checkout_qr": qr, "payment_link": link, "mode": "testnet"}
 }

@@ -58,7 +58,7 @@ func (s *service) refundSubmit(w http.ResponseWriter, r *http.Request, wallet st
 		fail(w, 503, "verified merchant state unavailable")
 		return
 	}
-	if !validTransfer(q.Transfer, p, s.network, wallet, i.Payer, i.Amount) {
+	if !p.Adaptive || q.Transfer.Window == nil || !validTransfer(q.Transfer, p, s.network, wallet, i.Payer, i.Amount) {
 		fail(w, 400, "signed refund does not match original payer, amount or fresh state")
 		return
 	}

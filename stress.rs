@@ -4,8 +4,21 @@ use std::sync::mpsc::sync_channel;
 use std::time::Instant;
 
 fn main() {
-    for total in [1_000_000u64, 10_000_000] {
-        stress(total)
+    // Keep the historical full run as the default; allow a reproducible
+    // bounded smoke workload on development machines.
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    match args.as_slice() {
+        [] => {
+            for total in [1_000_000u64, 10_000_000] {
+                stress(total)
+            }
+        }
+        [flag, count] if flag == "--count" => {
+            let total = count.parse::<u64>().expect("count must be an integer");
+            assert!((1..=10_000_000).contains(&total), "count must be 1–10000000");
+            stress(total)
+        }
+        _ => panic!("usage: stress-run [--count N]"),
     }
 }
 fn stress(total: u64) {

@@ -22,8 +22,9 @@ type Plan11 struct {
 	Cross, Payments, Splits, Merges uint64
 }
 type Cert11 struct {
-	Revision int
-	Votes    []Ballot5
+	Revision   int
+	Votes      []Ballot5
+	FullRoster bool `json:",omitempty"`
 }
 
 func lane11(id string, n int) int {
@@ -103,6 +104,69 @@ func (s Snapshot5) message11(m Item5) []byte {
 	m.Certificate = nil
 	return enc([]any{"MSL11/prepare", s.Network, s.Version, s.Plan.Revision, s.Plan.Count, m})
 }
+
+// Full-roster preparation is a governed alternative, not an automatic
+// consensus change. Every validator already validates the same full state.
+func (s Snapshot5) fullPrepare11() bool {
+	return s.Plan != nil && s.poLive() && s.PoES.Policy.FullRosterPrepare11
+}
+
+// Separate signing domain for explicit full-roster certificates. Bind the
+// active policy sequence so a vote cannot be reused across opt-out/opt-in.
+func (s Snapshot5) messageFull11(m Item5) []byte {
+	m.Certificate = nil
+	return enc([]any{"MSL11/full-prepare", s.Network, s.Version, s.Plan.Revision, s.Plan.Count, s.PoES.Sequence, m})
+}
+
+// Keep both the strict whole-roster quorum and the total number of votes
+// required by the distinct affected legacy committees. The latter avoids a
+// numerical quorum reduction from rounding on small/cross-lane committees.
+func (s Snapshot5) fullRoster11(m Item5) (map[string]bool, int, bool) {
+	if !s.fullPrepare11() || m.Transfer == nil || len(s.Members) < 4 || len(s.Members) > 32 {
+		return nil, 0, false
+	}
+	n := s.Plan.Count
+	if n < 1 || n > 8 || n&(n-1) != 0 || n > len(s.Members) {
+		return nil, 0, false
+	}
+	members := map[string]bool{}
+	for _, f := range s.Members {
+		k := b64(f.Duty)
+		if len(f.Duty) != ed25519.PublicKeySize || members[k] {
+			return nil, 0, false
+		}
+		members[k] = true
+	}
+	groups := s.groups11()
+	lanes := map[int]bool{}
+	required := 0
+	for _, i := range m.lanes15(n) {
+		if i < 0 || i >= n || len(groups[i]) == 0 {
+			return nil, 0, false
+		}
+		if !lanes[i] {
+			lanes[i] = true
+			required += quor(len(groups[i]))
+		}
+	}
+	return members, max(quor(len(members)), required), true
+}
+func (s Snapshot5) checkFull11(m Item5) bool {
+	members, required, ok := s.fullRoster11(m)
+	if !ok || m.Certificate == nil || !m.Certificate.FullRoster || len(m.Certificate.Votes) < required {
+		return false
+	}
+	msg := s.messageFull11(m)
+	for _, v := range m.Certificate.Votes {
+		k := b64(v.Key)
+		if !members[k] || len(v.Key) != ed25519.PublicKeySize || !ed25519.Verify(v.Key, msg, v.Signature) {
+			return false
+		}
+		delete(members, k) // strict roster membership; no duplicate votes
+	}
+	return true
+}
+
 func (s Snapshot5) check11(m Item5) bool {
 	if s.Plan == nil || m.Transfer == nil {
 		return m.Certificate == nil
@@ -110,6 +174,9 @@ func (s Snapshot5) check11(m Item5) bool {
 	c := m.Certificate
 	if c == nil || c.Revision != s.Plan.Revision || len(c.Votes) > len(s.Members) || m.Pulse != nil || m.Budget != nil || m.Change != nil {
 		return false
+	}
+	if c.FullRoster {
+		return s.checkFull11(m)
 	}
 	groups := s.groups11()
 	msg := s.message11(m)
@@ -160,15 +227,19 @@ func (a *App5) setup11(dir string) {
 }
 func (a *App5) view11() Snapshot5 { a.mu.RLock(); defer a.mu.RUnlock(); return a.state }
 func (a *App5) http11(w http.ResponseWriter, r *http.Request) bool {
-	if r.URL.Path != "/v11/shards" && r.URL.Path != "/v11/prepare" {
+	full := r.URL.Path == "/v11/prepare-full"
+	if r.URL.Path != "/v11/shards" && r.URL.Path != "/v11/prepare" && !full {
 		return false
 	}
 	s := a.view11()
-	if s.Plan == nil {
+	if s.Plan == nil || full && !s.fullPrepare11() {
 		w.WriteHeader(404)
 		return true
 	}
-	g := s.groups11()
+	var g [][]string
+	if !full {
+		g = s.groups11()
+	}
 	if r.Method == "GET" && r.URL.Path == "/v11/shards" {
 		sums := make([]uint64, len(g))
 		var total uint64
@@ -190,7 +261,7 @@ func (a *App5) http11(w http.ResponseWriter, r *http.Request) bool {
 		w.Write(enc(map[string]any{"network": s.Network, "height": s.Height, "plan": s.Plan, "committees": g, "balances": vals, "liquid": fmt.Sprint(liq), "cap": fmt.Sprint(cap8), "verified": ok && liq == total}))
 		return true
 	}
-	if r.Method != "POST" || r.URL.Path != "/v11/prepare" || r.Header.Get("Content-Type") != "application/json" || len(a.duty) != 64 {
+	if r.Method != "POST" || (r.URL.Path != "/v11/prepare" && !full) || r.Header.Get("Content-Type") != "application/json" || len(a.duty) != 64 {
 		w.WriteHeader(403)
 		return true
 	}
@@ -201,14 +272,23 @@ func (a *App5) http11(w http.ResponseWriter, r *http.Request) bool {
 	}
 	pub := a.duty[32:]
 	eligible := false
-	for _, i := range m.lanes15(len(g)) {
-		if i < 0 {
+	if full {
+		members, _, ok := s.fullRoster11(m)
+		if !ok {
 			w.WriteHeader(400)
 			return true
 		}
-		for _, k := range g[i] {
-			if k == b64(pub) {
-				eligible = true
+		eligible = members[b64(pub)]
+	} else {
+		for _, i := range m.lanes15(len(g)) {
+			if i < 0 {
+				w.WriteHeader(400)
+				return true
+			}
+			for _, k := range g[i] {
+				if k == b64(pub) {
+					eligible = true
+				}
 			}
 		}
 	}
@@ -224,7 +304,11 @@ func (a *App5) http11(w http.ResponseWriter, r *http.Request) bool {
 		w.WriteHeader(409)
 		return true
 	}
-	w.Write(enc(Ballot5{pub, ed25519.Sign(a.duty, s.message11(m))}))
+	msg := s.message11(m)
+	if full {
+		msg = s.messageFull11(m)
+	}
+	w.Write(enc(Ballot5{pub, ed25519.Sign(a.duty, msg)}))
 	return true
 }
 func (a *App5) collect11(raw []byte) ([]byte, error) {
@@ -242,21 +326,73 @@ func (a *App5) collect11(raw []byte) ([]byte, error) {
 	if m.Transfer.Nonce == nil {
 		return nil, denied
 	}
+	c, e := a.collectPrepare11(s, m, raw, false)
+	if e != nil {
+		return nil, e
+	}
+	m.Certificate = c
+	if s.check11(m) {
+		return enc(m), nil
+	}
+	if _, _, ok := s.fullRoster11(m); !ok {
+		return nil, denied
+	}
+	// Retry with a fresh, independently validated full-roster certificate.
+	// Legacy votes cannot be reused because they sign a different domain.
+	// Fail locally before the second fan-out if the proposed operation is
+	// already invalid under the same snapshot used for collecting votes.
+	m.Certificate = nil
+	projected := s
+	if !projected.project39(m) {
+		return nil, denied
+	}
+	if _, _, e = projected.applyBody11(m, s.Height+1); e != nil {
+		return nil, e
+	}
+	c, e = a.collectPrepare11(s, m, raw, true)
+	if e != nil {
+		return nil, e
+	}
+	m.Certificate = c
+	if !s.check11(m) {
+		return nil, denied
+	}
+	return enc(m), nil
+}
+func (a *App5) collectPrepare11(s Snapshot5, m Item5, raw []byte, full bool) (*Cert11, error) {
 	client := &http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return denied }}
 	if a.peerClient14 != nil {
 		client = a.peerClient14
 	}
-	peers, e := a.targets12(s, m)
+	var peers []endpoint12
+	var e error
+	if full {
+		peers, e = a.targetsPrepare12(s, m, true)
+	} else {
+		peers, e = a.targets12(s, m)
+	}
 	if e != nil {
 		return nil, e
 	}
 	msg := s.message11(m)
+	path := "/v11/prepare"
+	var eligible map[string]bool
+	if full {
+		var required int
+		var ok bool
+		eligible, required, ok = s.fullRoster11(m)
+		if !ok || len(peers) < required {
+			return nil, denied
+		}
+		msg = s.messageFull11(m)
+		path = "/v11/prepare-full"
+	}
 	ch := make(chan Ballot5, len(peers))
 	for _, peer := range peers {
 		go func() {
 			var vote Ballot5
 			defer func() { ch <- vote }()
-			resp, e := client.Post(peer.Origin+"/v11/prepare", "application/json", bytes.NewReader(raw))
+			resp, e := client.Post(peer.Origin+path, "application/json", bytes.NewReader(raw))
 			if e != nil {
 				return
 			}
@@ -270,18 +406,17 @@ func (a *App5) collect11(raw []byte) ([]byte, error) {
 		}()
 	}
 	seen := map[string]bool{}
-	c := &Cert11{Revision: s.Plan.Revision}
+	c := &Cert11{Revision: s.Plan.Revision, FullRoster: full}
 	for range peers {
 		v := <-ch
+		if full && !eligible[b64(v.Key)] {
+			continue
+		}
 		if len(v.Key) == 32 && !seen[string(v.Key)] && ed25519.Verify(v.Key, msg, v.Signature) {
 			seen[string(v.Key)] = true
 			c.Votes = append(c.Votes, v)
 		}
 	}
 	sort.Slice(c.Votes, func(i, j int) bool { return bytes.Compare(c.Votes[i].Key, c.Votes[j].Key) < 0 })
-	m.Certificate = c
-	if !s.check11(m) {
-		return nil, denied
-	}
-	return enc(m), nil
+	return c, nil
 }

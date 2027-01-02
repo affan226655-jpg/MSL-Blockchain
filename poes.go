@@ -29,6 +29,7 @@ const (
 )
 
 type PoPolicy struct {
+	FullRosterPrepare11       bool         `json:",omitempty"` // governed full-roster prepare fallback
 	Wallet22                  bool         `json:",omitempty"` // opt-in basic wallet identity and P2P on unified networks
 	Native58                  bool         `json:",omitempty"`
 	Dynamic58                 bool         `json:",omitempty"`

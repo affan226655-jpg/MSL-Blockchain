@@ -100,7 +100,7 @@ func (g *Guard) wrap(h http.Handler, keys [][]byte) http.Handler {
 			weight = 20
 		case "/v23/proof", "/v23/create", "/v23/order", "/v23/report", "/v23/dispute", "/v23/approve":
 			weight = 10
-		case "/v11/prepare", "/round", "/sign":
+		case "/v11/prepare", "/v11/prepare-full", "/round", "/sign":
 			weight = 8
 		case "/v5/submit", "/v6/proof", "/tx", "/submit", "/v1/simulate":
 			weight = 5

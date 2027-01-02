@@ -55,6 +55,17 @@ func (q *quarantine12) blocked(origin string, mark bool) bool {
 	return q.until[origin].After(now)
 }
 func (a *App5) targets12(s Snapshot5, m Item5) ([]endpoint12, error) {
+	return a.targetsPrepare12(s, m, false)
+}
+func (a *App5) targetsPrepare12(s Snapshot5, m Item5, full bool) ([]endpoint12, error) {
+	var selected map[string]bool
+	if full {
+		var ok bool
+		selected, _, ok = s.fullRoster11(m)
+		if !ok {
+			return nil, denied
+		}
+	}
 	var out []endpoint12
 	path := os.Getenv("MSL12_DIRECTORY")
 	if path == "" {
@@ -67,14 +78,16 @@ func (a *App5) targets12(s Snapshot5, m Item5) ([]endpoint12, error) {
 	if read(path, &d) != nil || d.Network != s.Network || len(d.Peers) > 32 {
 		return nil, denied
 	}
-	selected := map[string]bool{}
-	groups := s.groups11()
-	for _, i := range m.lanes15(len(groups)) {
-		if i < 0 {
-			return nil, denied
-		}
-		for _, key := range groups[i] {
-			selected[key] = true
+	if !full {
+		selected = map[string]bool{}
+		groups := s.groups11()
+		for _, i := range m.lanes15(len(groups)) {
+			if i < 0 {
+				return nil, denied
+			}
+			for _, key := range groups[i] {
+				selected[key] = true
+			}
 		}
 	}
 	seen := map[string]bool{}

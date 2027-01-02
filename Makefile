@@ -1,4 +1,6 @@
 ROCKS_LIB ?= /usr/lib/x86_64-linux-gnu
+RUST_LINK_ARGS ?= -lstdc++ -lsnappy -lz -lbz2 -llz4 -lzstd -lxxhash
+STRESS_ARGS ?=
 .PHONY: all test clean
 all: msl
 libengine.a: engine.rs monitor42.rs scan40.rs storage9.rs poes.rs capacity39.rs
@@ -20,8 +22,8 @@ install-user: all
 
 .PHONY: stress
 stress: engine.rs stress.rs
-	rustc --edition=2021 -O stress.rs -o stress-run
-	./stress-run
+	rustc -L native=$(ROCKS_LIB) --edition=2021 -C link-args="$(RUST_LINK_ARGS)" -O stress.rs -o stress-run
+	./stress-run $(STRESS_ARGS)
 
 .PHONY: check13
 check13: test

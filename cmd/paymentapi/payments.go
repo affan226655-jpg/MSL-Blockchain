@@ -28,6 +28,10 @@ func (s *service) createInvoice(w http.ResponseWriter, r *http.Request, wallet s
 		fail(w, 503, "verified state unavailable")
 		return
 	}
+	if !p.Adaptive {
+		fail(w, 409, "signed deadline policy inactive; API checkout paused")
+		return
+	}
 	tx, e := s.db.BeginTx(r.Context(), nil)
 	if e != nil {
 		fail(w, 503, "database unavailable")
@@ -132,15 +136,21 @@ func (s *service) reconcile(ctx context.Context, id string, p proofState) (invoi
 	if e != nil && !errors.Is(e, sql.ErrNoRows) {
 		return i, e
 	}
+	var late bool
+	if e = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM receipt_quarantine WHERE invoice_id=$1)", i.ID).Scan(&late); e != nil {
+		return i, e
+	}
 	status := "pending"
 	receipt := i.ReceiptID
 	switch {
+	case late:
+		status = "review"
 	case count == 1 && total == i.Amount && expected != "" && expected == only:
 		status = "confirmed"
 		receipt = only
 	case count > 0:
 		status = "review"
-	case p.Height > i.Expiry:
+	case p.Height >= i.Expiry:
 		status = "expired_unconfirmed"
 	}
 	// A prior credit never disappears merely because the node's recent history was pruned.
@@ -188,6 +198,11 @@ func (s *service) invoice(w http.ResponseWriter, r *http.Request, wallet, id str
 		fail(w, 503, "fresh invoice proof unavailable; do not treat as paid")
 		return
 	}
+	p, e = s.recoverArchived(r.Context(), s.archive, id, p)
+	if e != nil {
+		fail(w, 503, "historical reconciliation unavailable")
+		return
+	}
 	i, e = s.reconcile(r.Context(), id, p)
 	if e != nil {
 		fail(w, 503, "invoice reconciliation unavailable")
@@ -215,7 +230,7 @@ func (s *service) estimate(w http.ResponseWriter, r *http.Request, wallet string
 		fail(w, 503, "verified state unavailable")
 		return
 	}
-	if i.Status != "pending" || p.Height > i.Expiry {
+	if i.Status != "pending" || p.Height >= i.Expiry || !p.Adaptive {
 		fail(w, 409, "invoice no longer open")
 		return
 	}
@@ -226,7 +241,7 @@ func (s *service) estimate(w http.ResponseWriter, r *http.Request, wallet string
 		fail(w, 409, "insufficient funds or invalid native fee")
 		return
 	}
-	reply(w, 200, map[string]any{"invoice_id": i.ID, "to": i.Merchant, "amount": i.Amount, "fee": p.Fee, "total": fmt.Sprint(v + f), "remaining": fmt.Sprint(b - v - f), "nonce": p.Nonce, "verified_height": p.Height, "expiry_height": i.Expiry, "network": s.network, "asset": "MSL", "adaptive": p.Adaptive})
+	reply(w, 200, map[string]any{"invoice_id": i.ID, "to": i.Merchant, "amount": i.Amount, "fee": p.Fee, "total": fmt.Sprint(v + f), "remaining": fmt.Sprint(b - v - f), "nonce": p.Nonce, "verified_height": p.Height, "expiry_height": i.Expiry, "network": s.network, "asset": "MSL", "adaptive": p.Adaptive, "window_start": p.Height + 1, "window_until": min(p.Height+100, i.Expiry)})
 }
 func (s *service) existingSubmission(ctx context.Context, invoiceID, payer, key, packetHash string) (map[string]any, bool, error) {
 	var idem, h, state, id string
@@ -275,7 +290,7 @@ func (s *service) submit(w http.ResponseWriter, r *http.Request, wallet string) 
 		fail(w, 503, "verified sender state unavailable")
 		return
 	}
-	if i.Status != "pending" || p.Height > i.Expiry || !validTransfer(q.Transfer, p, s.network, wallet, i.Merchant, i.Amount) {
+	if i.Status != "pending" || !invoiceDeadlineOK(q.Transfer, p, i.Start, i.Expiry) || !validTransfer(q.Transfer, p, s.network, wallet, i.Merchant, i.Amount) {
 		fail(w, 400, "signed transfer does not match invoice or fresh chain state")
 		return
 	}
@@ -287,7 +302,7 @@ func (s *service) submit(w http.ResponseWriter, r *http.Request, wallet string) 
 		return
 	}
 	i, e = s.reconcile(r.Context(), i.ID, merchantProof)
-	if e != nil || i.Status != "pending" {
+	if e != nil || i.Status != "pending" || merchantProof.Height >= i.Expiry {
 		fail(w, 409, "invoice requires reconciliation")
 		return
 	}

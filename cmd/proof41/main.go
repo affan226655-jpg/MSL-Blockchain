@@ -18,7 +18,10 @@ import (
 	"time"
 )
 
-type config struct{ Network, Pin, Mirror, Listen string }
+type config struct {
+	Network, Pin, Mirror, Listen string
+	Floor                        *floorConfig
+}
 type generation struct {
 	Height int64
 	Root   string
@@ -153,8 +156,16 @@ func (s *server) refresh(now time.Time) error {
 	if s.blocked.Load() || read(s.Mirror+"/CURRENT.json", &g) != nil {
 		return bad
 	}
+	if s.checkFloor(&g, false, false) != nil {
+		s.blocked.Store(true)
+		return bad
+	}
 	if v := s.current.Load(); v != nil {
 		if v.g == g {
+			if s.checkFloor(&g, false, true) != nil {
+				s.blocked.Store(true)
+				return bad
+			}
 			return nil
 		}
 		if g.Height <= v.g.Height {
@@ -166,12 +177,16 @@ func (s *server) refresh(now time.Time) error {
 	if e != nil {
 		return e
 	}
+	if s.checkFloor(&g, true, false) != nil {
+		s.blocked.Store(true)
+		return bad
+	}
 	s.current.Store(v)
 	return nil
 }
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	v := s.current.Load()
-	if v == nil || s.blocked.Load() || !time.Now().Before(v.expires) {
+	if v == nil || s.blocked.Load() || !time.Now().Before(v.expires) || s.checkFloor(&v.g, false, true) != nil {
 		w.WriteHeader(503)
 		return
 	}
@@ -196,6 +211,9 @@ func main() {
 	s := &server{}
 	if len(os.Args) != 2 || read(os.Args[1], &s.config) != nil || !digest.MatchString(s.Pin) || !digest.MatchString(s.Network) {
 		log.Fatal("proof41 CONFIG")
+	}
+	if s.checkFloor(nil, false, false) != nil {
+		log.Fatal("proof41 trusted floor unavailable; do not reset")
 	}
 	host, _, e := net.SplitHostPort(s.Listen)
 	if e != nil || !net.ParseIP(host).IsLoopback() {

@@ -1,5 +1,7 @@
 # Mythical System Labs · MSL Pay 36 sandbox
 
+[P0–P3 risk remediation and release gates](RISK-REMEDIATION-P0-P3.md)
+
 [Automatic payment confirmation and merchant webhooks](AUTOMATIC-PAYMENTS.md)
 
 [MSL Payment API v1 · separate Go/PostgreSQL testnet payment service and architecture](PAYMENT-API-DESIGN.md)
