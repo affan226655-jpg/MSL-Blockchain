@@ -25,6 +25,7 @@ var schema string
 
 type config struct{ Network, Pin, Listen, ProofOrigin, SubmitOrigin, IdentityOrigin string }
 type service struct {
+	webhooks     *webhookWorker
 	db           *sql.DB
 	chain        chain
 	network, pin string
@@ -45,6 +46,13 @@ func initialize(db *sql.DB, network, pin string) error {
 	if _, e = tx.Exec(schema); e != nil {
 		return e
 	}
+	if _, e = tx.Exec(automaticSchema); e != nil {
+		return e
+	}
+	if _, e = tx.Exec(webhookSchema); e != nil {
+		return e
+	}
+
 	if _, e = tx.Exec("INSERT INTO gateway_identity(singleton,network,pin) VALUES(true,$1,$2) ON CONFLICT DO NOTHING", network, pin); e != nil {
 		return e
 	}
@@ -86,6 +94,18 @@ func main() {
 		log.Fatal("database initialization or network binding failed")
 	}
 	s := &service{db: db, chain: c, network: cfg.Network, pin: cfg.Pin, limits: map[string]counter{}}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	worker, e := loadWebhookWorker(db, cfg.Network, os.Getenv("MSL_PAYMENT_WEBHOOK_CONFIG"))
+	if e != nil {
+		log.Fatal("invalid private webhook configuration")
+	}
+	s.webhooks = worker
+	go s.runReconciliation(ctx)
+	if worker != nil {
+		go worker.run(ctx)
+	}
 	httpServer := &http.Server{Addr: cfg.Listen, Handler: s, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 25 * time.Second, WriteTimeout: 40 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 	log.Print("MSL testnet payment service listening on private loopback")
 	if e = httpServer.ListenAndServe(); e != nil && !errors.Is(e, http.ErrServerClosed) {
@@ -129,6 +149,28 @@ func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
+
+	// Only the packaged Android WebView's known origin is authorized for CORS.
+	// No browser cookies or wildcard origins; bearer auth remains required.
+	origin := r.Header.Get("Origin")
+	if origin == "https://wallet.msl.invalid" {
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Set("Vary", "Origin")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Idempotency-Key")
+		w.Header().Set("Access-Control-Max-Age", "300")
+		if r.Method == "OPTIONS" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+	} else if origin != "" {
+		fail(w, 403, "origin not allowed")
+		return
+	}
+	if r.Method == "OPTIONS" {
+		fail(w, 403, "origin required")
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 65536)
 	if r.URL.RawQuery != "" && r.URL.Path != "/v1/identity/resolve" && r.URL.Path != "/v1/reports/sales" {
 		fail(w, 400, "unexpected query")
@@ -174,6 +216,10 @@ func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.merchant(w, r, wallet)
 	case r.Method == "POST" && r.URL.Path == "/v1/invoices":
 		s.createInvoice(w, r, wallet)
+	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/invoices/") && strings.HasSuffix(r.URL.Path, "/status"):
+		s.invoiceStatus(w, r, wallet, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/invoices/"), "/status"))
+	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/payments/") && strings.HasSuffix(r.URL.Path, "/status"):
+		s.invoiceStatus(w, r, wallet, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/payments/"), "/status"))
 	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/invoices/"):
 		s.invoice(w, r, wallet, strings.TrimPrefix(r.URL.Path, "/v1/invoices/"))
 	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/payments/"):
@@ -184,12 +230,19 @@ func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.submit(w, r, wallet)
 	case r.Method == "POST" && r.URL.Path == "/v1/refunds/request":
 		s.refund(w, r, wallet)
+	case r.Method == "POST" && r.URL.Path == "/v1/refunds/submit":
+		s.refundSubmit(w, r, wallet)
 	case r.Method == "POST" && r.URL.Path == "/v1/refunds/record":
 		s.recordRefund(w, r, wallet)
 	case r.Method == "GET" && r.URL.Path == "/v1/reports/sales":
 		s.report(w, r, wallet)
 	case r.Method == "GET" && r.URL.Path == "/v1/events":
 		s.events(w, r, wallet)
+	case r.Method == "POST" && r.URL.Path == "/v1/webhooks/configure":
+		s.webhooks.configure(w, r, wallet)
+	case r.Method == "GET" && r.URL.Path == "/v1/webhooks/status":
+		s.webhooks.status(w, r, wallet)
+
 	default:
 		fail(w, 404, "unsupported route")
 	}

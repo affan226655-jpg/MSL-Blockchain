@@ -1,5 +1,7 @@
 # MSL Payment API v1 — design and sandbox implementation
 
+Follow-on v1.1 implementation: [automatic confirmation and signed merchant events](AUTOMATIC-PAYMENTS.md). This document describes the preceding v1 baseline.
+
 ## Architecture
 
 A separate non-signing Go payment process in the existing MSL Blockchain

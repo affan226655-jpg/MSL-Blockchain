@@ -1,5 +1,7 @@
 # Mythical System Labs · MSL Pay 36 sandbox
 
+[Automatic payment confirmation and merchant webhooks](AUTOMATIC-PAYMENTS.md)
+
 [MSL Payment API v1 · separate Go/PostgreSQL testnet payment service and architecture](PAYMENT-API-DESIGN.md)
 
 [MSLVM • Solidity sandbox, Studio and verified mirror RPC](MSLVM.md)

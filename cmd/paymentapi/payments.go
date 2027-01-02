@@ -78,7 +78,7 @@ func (s *service) createInvoice(w http.ResponseWriter, r *http.Request, wallet s
 		return
 	}
 	id := "i_" + rnd[:32]
-	if _, e = tx.ExecContext(r.Context(), "INSERT INTO invoices(id,merchant,payer,reference,amount,start_height,expiry_height) VALUES($1,$2,$3,$4,$5,$6,$7)", id, wallet, q.Payer, q.Reference, q.Amount, p.Height, p.Height+q.TTL); e != nil || tx.Commit() != nil {
+	if _, e = tx.ExecContext(r.Context(), "INSERT INTO invoices(id,merchant,payer,reference,amount,start_height,expiry_height,checked_height,checked_root,checked_at) VALUES($1,$2,$3,$4,$5,$6,$7,$6,$8,now())", id, wallet, q.Payer, q.Reference, q.Amount, p.Height, p.Height+q.TTL, p.Root); e != nil || enqueue(r.Context(), tx, id) != nil || tx.Commit() != nil {
 		fail(w, 503, "database unavailable")
 		return
 	}
@@ -95,12 +95,13 @@ func (s *service) reconcile(ctx context.Context, id string, p proofState) (invoi
 		return invoice{}, e
 	}
 	defer tx.Rollback()
-	var locked string
-	if e = tx.QueryRowContext(ctx, "SELECT id FROM invoices WHERE id=$1 FOR UPDATE", id).Scan(&locked); e != nil {
+	var locked, checkedRoot string
+	var checkedHeight int64
+	if e = tx.QueryRowContext(ctx, "SELECT id,checked_height,checked_root FROM invoices WHERE id=$1 FOR UPDATE", id).Scan(&locked, &checkedHeight, &checkedRoot); e != nil {
 		return invoice{}, e
 	}
 	i, e := getInvoice(ctx, tx, id)
-	if e != nil || p.Net != s.network || p.Height < i.Start {
+	if e != nil || p.Net != s.network || p.Height < i.Start || p.Height < checkedHeight || p.Height == checkedHeight && p.Root != checkedRoot {
 		return i, unavailable
 	}
 	for _, r := range p.History {
@@ -146,6 +147,11 @@ func (s *service) reconcile(ctx context.Context, id string, p proofState) (invoi
 	if i.ReceiptID != "" && receipt != i.ReceiptID {
 		return i, errors.New("receipt mismatch")
 	}
+	if status == "confirmed" {
+		if _, e = tx.ExecContext(ctx, "UPDATE submissions SET status='confirmed' WHERE invoice_id=$1 AND receipt_id=$2", i.ID, receipt); e != nil {
+			return i, e
+		}
+	}
 	if i.Status != status || i.ReceiptID != receipt {
 		if _, e = tx.ExecContext(ctx, "UPDATE invoices SET status=$2,receipt_id=NULLIF($3,''),observed=CASE WHEN $2='confirmed' THEN COALESCE(observed,now()) ELSE observed END WHERE id=$1", i.ID, status, receipt); e != nil {
 			return i, e
@@ -153,6 +159,12 @@ func (s *service) reconcile(ctx context.Context, id string, p proofState) (invoi
 		if e = event(ctx, tx, i, status); e != nil {
 			return i, e
 		}
+	}
+	if _, e = tx.ExecContext(ctx, "UPDATE invoices SET checked_height=$2,checked_root=$3,checked_at=now() WHERE id=$1", i.ID, p.Height, p.Root); e != nil {
+		return i, e
+	}
+	if _, e = tx.ExecContext(ctx, "UPDATE reconcile_jobs SET last_error=NULL WHERE invoice_id=$1", i.ID); e != nil {
+		return i, e
 	}
 	if e = tx.Commit(); e != nil {
 		return i, e
@@ -181,18 +193,11 @@ func (s *service) invoice(w http.ResponseWriter, r *http.Request, wallet, id str
 		fail(w, 503, "invoice reconciliation unavailable")
 		return
 	}
-	v := invoiceJSON(i, s.network)
-	var status string
-	if e = s.db.QueryRowContext(r.Context(), "SELECT status FROM submissions WHERE invoice_id=$1", id).Scan(&status); e == nil {
-		if status == "submitting" {
-			status = "confirmation_unknown"
-		}
-		v["submission_status"] = status
-	} else if !errors.Is(e, sql.ErrNoRows) {
-		fail(w, 503, "database unavailable")
+	if _, e = s.reconcileRefund(r.Context(), i, p); e != nil {
+		fail(w, 503, "refund reconciliation unavailable")
 		return
 	}
-	reply(w, 200, v)
+	s.invoiceStatus(w, r, wallet, id)
 }
 func (s *service) estimate(w http.ResponseWriter, r *http.Request, wallet string) {
 	var q struct{ InvoiceID string }
@@ -299,7 +304,10 @@ func (s *service) submit(w http.ResponseWriter, r *http.Request, wallet string) 
 	}
 	// Commit reservation before any network call. Uncertain delivery is never
 	// retried automatically, even if the process stops after dispatch.
-	if _, e = tx.ExecContext(r.Context(), "INSERT INTO submissions(invoice_id,payer,idem,receipt_id,packet_hash,status) VALUES($1,$2,$3,$4,$5,'submitting')", i.ID, wallet, key, receiptID, packetHash); e != nil {
+	if e = reserveTransfer(r.Context(), tx, receiptID, "payment", i.ID); e == nil {
+		_, e = tx.ExecContext(r.Context(), "INSERT INTO submissions(invoice_id,payer,idem,receipt_id,packet_hash,status) VALUES($1,$2,$3,$4,$5,'submitting')", i.ID, wallet, key, receiptID, packetHash)
+	}
+	if e != nil {
 		_ = tx.Rollback()
 		if existing, found, err := s.existingSubmission(r.Context(), i.ID, wallet, key, packetHash); found && err == nil {
 			reply(w, 200, existing)
@@ -308,7 +316,7 @@ func (s *service) submit(w http.ResponseWriter, r *http.Request, wallet string) 
 		fail(w, 409, "submission already reserved or unavailable")
 		return
 	}
-	if e = tx.Commit(); e != nil {
+	if enqueue(r.Context(), tx, i.ID) != nil || tx.Commit() != nil {
 		fail(w, 503, "reservation unavailable; verify history")
 		return
 	}
@@ -322,7 +330,7 @@ func (s *service) submit(w http.ResponseWriter, r *http.Request, wallet string) 
 	// Persist even if the caller disconnected; if this fails 'submitting' is unknown.
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if _, e = s.db.ExecContext(ctx, "UPDATE submissions SET status=$2 WHERE invoice_id=$1", i.ID, status); e != nil {
+	if _, e = s.db.ExecContext(ctx, "UPDATE submissions SET status=$2 WHERE invoice_id=$1 AND status='submitting'", i.ID, status); e != nil {
 		status = "confirmation_unknown"
 	}
 	reply(w, 202, map[string]any{"invoice_id": i.ID, "receipt_id": receiptID, "submission_status": status, "warning": "not a confirmation; verify signed history"})
@@ -368,11 +376,11 @@ func (s *service) refund(w http.ResponseWriter, r *http.Request, wallet string) 
 		fail(w, 409, "refund already requested or unavailable")
 		return
 	}
-	if e = event(r.Context(), tx, i, "refund_review"); e != nil || tx.Commit() != nil {
+	if e = event(r.Context(), tx, i, "refund_review"); e != nil || enqueue(r.Context(), tx, i.ID) != nil || tx.Commit() != nil {
 		fail(w, 503, "database unavailable")
 		return
 	}
-	reply(w, 201, map[string]any{"invoice_id": i.ID, "refund_id": "r_" + id[:32], "to": i.Payer, "amount": i.Amount, "asset": "MSL", "fee": p.Fee, "status": "review", "warning": "merchant must explicitly review and sign on device; no automatic send"})
+	reply(w, 201, map[string]any{"invoice_id": i.ID, "refund_id": "r_" + id[:32], "to": i.Payer, "amount": i.Amount, "asset": "MSL", "fee": p.Fee, "start_height": p.Height, "status": "review", "warning": "merchant must explicitly review and sign on device; no automatic send"})
 }
 func (s *service) recordRefund(w http.ResponseWriter, r *http.Request, wallet string) {
 	var q struct{ InvoiceID, ReceiptID string }
@@ -407,6 +415,16 @@ func (s *service) recordRefund(w http.ResponseWriter, r *http.Request, wallet st
 		fail(w, 409, "refund unavailable or already recorded")
 		return
 	}
+	var expected string
+	e = tx.QueryRowContext(r.Context(), "SELECT receipt_id FROM refund_submissions WHERE invoice_id=$1", i.ID).Scan(&expected)
+	if e != nil && !errors.Is(e, sql.ErrNoRows) {
+		fail(w, 503, "refund status unavailable")
+		return
+	}
+	if expected != "" && expected != q.ReceiptID {
+		fail(w, 409, "refund receipt differs from reserved transaction")
+		return
+	}
 	found := false
 	for _, v := range p.History {
 		if v.ID == q.ReceiptID && v.From == wallet && v.To == i.Payer && v.Amount == i.Amount && v.Height > start && v.Height <= p.Height {
@@ -419,6 +437,10 @@ func (s *service) recordRefund(w http.ResponseWriter, r *http.Request, wallet st
 	}
 	if _, e = tx.ExecContext(r.Context(), "UPDATE refunds SET status='recorded',receipt_id=$2,observed=now() WHERE invoice_id=$1", i.ID, q.ReceiptID); e != nil {
 		fail(w, 409, "refund receipt already used or unavailable")
+		return
+	}
+	if _, e = tx.ExecContext(r.Context(), "UPDATE refund_submissions SET status='confirmed' WHERE invoice_id=$1", i.ID); e != nil {
+		fail(w, 503, "refund unavailable")
 		return
 	}
 	if e = event(r.Context(), tx, i, "refund_recorded"); e != nil || tx.Commit() != nil {

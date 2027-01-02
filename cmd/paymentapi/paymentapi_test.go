@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -80,7 +81,17 @@ func TestProtocol(t *testing.T) {
 
 type countedChain struct {
 	chain
-	count atomic.Int32
+	count   atomic.Int32
+	proofs  atomic.Int32
+	offline atomic.Bool
+}
+
+func (c *countedChain) Proof(ctx context.Context, wallet string, height int64) (proofState, error) {
+	c.proofs.Add(1)
+	if c.offline.Load() {
+		return proofState{}, errors.New("simulated transport interruption")
+	}
+	return c.chain.Proof(ctx, wallet, height)
 }
 
 func (c *countedChain) Submit(ctx context.Context, p packet) (int, error) {
@@ -239,6 +250,24 @@ func TestPaymentAPIIsolated(t *testing.T) {
 	s := &service{db: db, chain: cc, network: network, pin: pin}
 	api := httptest.NewServer(s)
 	defer api.Close()
+	pre, e := http.NewRequest("OPTIONS", api.URL+"/v1/payments/submit", nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	pre.Header.Set("Origin", "https://wallet.msl.invalid")
+	pre.Header.Set("Access-Control-Request-Method", "POST")
+	res, e := http.DefaultClient.Do(pre)
+	if e != nil || res.StatusCode != 204 || res.Header.Get("Access-Control-Allow-Origin") != "https://wallet.msl.invalid" {
+		t.Fatal("allowed Android origin", e)
+	}
+	res.Body.Close()
+	pre, _ = http.NewRequest("OPTIONS", api.URL+"/v1/payments/submit", nil)
+	pre.Header.Set("Origin", "https://untrusted.invalid")
+	res, e = http.DefaultClient.Do(pre)
+	if e != nil || res.StatusCode != 403 {
+		t.Fatal("untrusted origin", e)
+	}
+	res.Body.Close()
 	tm := login(t, api.URL, kM, m)
 	tb := login(t, api.URL, kB, b)
 	request(t, api.URL, "GET", "/v1/wallet/balance", tm, "", nil, 200)
@@ -276,16 +305,50 @@ func TestPaymentAPIIsolated(t *testing.T) {
 	if cc.count.Load() != 1 {
 		t.Fatal("duplicate forwarded")
 	}
-	await(t, "signed invoice receipt", func() bool {
-		v := request(t, api.URL, "GET", "/v1/invoices/"+id, tm, "", nil, 200)
+	// Cached GET must not call a node, and must not mark paid just from broadcast.
+	beforeProofCalls := cc.proofs.Load()
+	pending := request(t, api.URL, "GET", "/v1/invoices/"+id+"/status", tm, "", nil, 200)
+	if pending["status"] != "pending" || cc.proofs.Load() != beforeProofCalls {
+		t.Fatal("cached status triggered reconciliation or prematurely paid", pending)
+	}
+	// Simulate process restart and a previously expired worker lease. The
+	// durable job recovers; no merchant fresh-GET reconciliation is invoked.
+	if _, e = db.Exec("UPDATE reconcile_jobs SET lease_token='old-worker',lease_until=now()-interval '1 second' WHERE invoice_id=$1", id); e != nil {
+		t.Fatal(e)
+	}
+	api.Close()
+	s = &service{db: db, chain: cc, network: network, pin: pin}
+	api = httptest.NewServer(s)
+	defer api.Close()
+	cc.offline.Store(true)
+	if e = s.runOnce(context.Background()); e != nil {
+		t.Fatal(e)
+	}
+	stale := request(t, api.URL, "GET", "/v1/invoices/"+id+"/status", tm, "", nil, 200)
+	if stale["status"] != "pending" || stale["stale"] != true {
+		t.Fatal("offline verification confirmed", stale)
+	}
+	cc.offline.Store(false)
+	workerCtx, cancelWorker := context.WithCancel(context.Background())
+	defer cancelWorker()
+	doneWorker := make(chan struct{})
+	go func() { defer close(doneWorker); s.runReconciliation(workerCtx) }()
+	defer func() { cancelWorker(); <-doneWorker }()
+	await(t, "automatic signed invoice receipt without manual refresh", func() bool {
+		v := request(t, api.URL, "GET", "/v1/invoices/"+id+"/status", tm, "", nil, 200)
 		if v["status"] == "confirmed" {
-			if v["receipt_id"] != result["receipt_id"] {
-				t.Fatal("wrong receipt")
+			if v["receipt_id"] != result["receipt_id"] || v["submission_status"] != "confirmed" {
+				t.Fatal("wrong receipt", v)
 			}
 			return true
 		}
 		return false
 	})
+	if cc.count.Load() != 1 {
+		t.Fatal("recovery resubmitted payment")
+	}
+	t.Log("automatic confirmation recovered persisted job after restart, offline held pending, UI cache performed no proof request")
+
 	request(t, api.URL, "POST", "/v1/refunds/request", tm, "", map[string]string{"InvoiceID": id}, 201)
 	request(t, api.URL, "POST", "/v1/refunds/request", tm, "", map[string]string{"InvoiceID": id}, 409)
 	mp, e := c.Proof(context.Background(), m, 1)
@@ -293,25 +356,29 @@ func TestPaymentAPIIsolated(t *testing.T) {
 		t.Fatal(e)
 	}
 	rt := makeTransfer(t, kM, m, b, network, "100000000", mp)
-	code, e := c.Submit(context.Background(), packet{rt})
-	if e != nil || code != 202 {
-		t.Fatal("refund broadcast", code, e)
+	refundPacket := map[string]any{"InvoiceID": id, "Transfer": rt}
+	rr := request(t, api.URL, "POST", "/v1/refunds/submit", tm, "refund001", refundPacket, 202)
+	if rr["refund_submission_status"] != "broadcast" {
+		t.Fatal(rr)
 	}
+	request(t, api.URL, "POST", "/v1/refunds/submit", tm, "refund001", refundPacket, 200)
+	request(t, api.URL, "POST", "/v1/refunds/submit", tm, "refund002", refundPacket, 409)
 	rid := hash(enc(rt))
-	await(t, "signed refund receipt", func() bool {
-		p, e := c.Proof(context.Background(), m, 1)
-		if e != nil {
-			return false
-		}
-		for _, x := range p.History {
-			if x.ID == rid {
-				return true
+	await(t, "automatic signed refund confirmation", func() bool {
+		v := request(t, api.URL, "GET", "/v1/invoices/"+id+"/status", tm, "", nil, 200)
+		if v["refund_status"] == "recorded" {
+			if v["refund_receipt_id"] != rid || v["refund_submission_status"] != "confirmed" {
+				t.Fatal("wrong refund receipt", v)
 			}
+			return true
 		}
 		return false
 	})
-	request(t, api.URL, "POST", "/v1/refunds/record", tm, "", map[string]string{"InvoiceID": id, "ReceiptID": rid}, 200)
+	if cc.count.Load() != 2 {
+		t.Fatal("duplicate refund dispatch")
+	}
 	request(t, api.URL, "POST", "/v1/refunds/record", tm, "", map[string]string{"InvoiceID": id, "ReceiptID": rid}, 409)
+
 	report := request(t, api.URL, "GET", "/v1/reports/sales?period="+time.Now().UTC().Format("2006-01-02"), tm, "", nil, 200)
 	if report["gross"] != "100000000" || report["returned"] != "100000000" || report["net"] != "0" {
 		t.Fatal(report)
@@ -323,12 +390,12 @@ func TestPaymentAPIIsolated(t *testing.T) {
 		t.Fatal(e)
 	}
 	ot := makeTransfer(t, kOther, outside, m, network, "100000000", op)
-	code, e = c.Submit(context.Background(), packet{ot})
+	code, e := c.Submit(context.Background(), packet{ot})
 	if e != nil || code != 202 {
 		t.Fatal("direct transfer", code, e)
 	}
 	await(t, "unsolicited deposit review", func() bool {
-		v := request(t, api.URL, "GET", "/v1/invoices/"+other["id"].(string), tm, "", nil, 200)
+		v := request(t, api.URL, "GET", "/v1/invoices/"+other["id"].(string)+"/status", tm, "", nil, 200)
 		if v["status"] == "confirmed" {
 			t.Fatal("unreserved payment auto-confirmed")
 		}
@@ -338,5 +405,5 @@ func TestPaymentAPIIsolated(t *testing.T) {
 	if len(event["events"].([]any)) < 3 {
 		t.Fatal("missing outbox", event)
 	}
-	t.Log("real PostgreSQL; authenticated two P-256 accounts; actual signed invoice and refund; unique receipt and idempotency; verified native fee; outbox")
+	t.Log("real PostgreSQL; automatic signed invoice/refund confirmation without fresh GET; recovery on restart; duplicate request/receipt; wrong pin; CORS; verified fee; outbox")
 }
